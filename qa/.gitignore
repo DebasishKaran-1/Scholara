@@ -1,0 +1,9 @@
+# Dependencies for the QA suites (install with `npm ci` in this folder)
+node_modules/
+# Run outputs: per-suite logs, failure diagnostics (screenshot, DOM, console), temp files
+logs/
+diag/
+tmp/
+*.out
+# Screenshots e2e7-responsive saves on every run
+m3c-*.png

@@ -1,0 +1,15 @@
+{
+  "name": "scholara-qa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser regression suites for Scholara (Chrome and WebKit via playwright-core). Run against a production build on http://localhost:3000.",
+  "scripts": {
+    "fixtures": "node --experimental-strip-types --no-warnings gen-fixtures.mjs",
+    "matrix": "./run-matrix.sh",
+    "matrix:m3h": "./run-matrix-m3h.sh"
+  },
+  "dependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.65.2"
+  }
+}

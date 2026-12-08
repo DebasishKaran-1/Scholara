@@ -134,25 +134,7 @@ export interface DocumentEvidence {
 }
 
 export type RightPanelTab = "outline" | "sources" | "evidence" | "references" | "chat";
-export type ChatScope = "document" | "selection";
 export type SaveStatus = "saved" | "saving" | "unsaved" | "error";
-
-export interface RetrievedPassage {
-  sourceId: SourceId;
-  section: string;
-  excerpt: string;
-  score: number;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  /** Plain text with inline [S#] markers. */
-  content: string;
-  scope?: ChatScope;
-  cited?: SourceId[];
-  retrieved?: RetrievedPassage[];
-}
 
 export type NavItemId = "home" | "writing" | "library" | "highlights" | "insights";
 

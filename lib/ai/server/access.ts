@@ -23,12 +23,16 @@ export const TOKEN_HEADER = "x-scholara-ai-token";
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const sameSecret = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
-export function checkAccess(headers: Headers, config: Pick<AiServerConfig, "accessToken" | "allowedOrigins">): AccessDenied | null {
+/**
+ * `requireJson` (default true) is for the chat route's POST. The read-only status GET (M4-B) has no body, so it skips
+ * only that check; the same-origin and token checks apply unchanged.
+ */
+export function checkAccess(headers: Headers, config: Pick<AiServerConfig, "accessToken" | "allowedOrigins">, opts: { requireJson?: boolean } = {}): AccessDenied | null {
   const deny = (message: string): AccessDenied => ({ status: 403, code: "forbidden", message });
 
   // A JSON content type means a cross-site page would need a CORS preflight, which this route never answers.
   const type = headers.get("content-type") ?? "";
-  if (!/^application\/json\b/i.test(type)) return { status: 415, code: "bad_request", message: "Requests must be JSON." };
+  if (opts.requireJson !== false && !/^application\/json\b/i.test(type)) return { status: 415, code: "bad_request", message: "Requests must be JSON." };
 
   const site = headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") return deny("Requests from other websites are not accepted.");

@@ -1,5 +1,5 @@
 import { reconcileAttachments } from "./attachments";
-import type { ChatMessage, DocumentSource, Project, RetrievedPassage, Source, SourceId } from "./types";
+import type { DocumentSource, Project, Source } from "./types";
 
 const SEED_TIME = Date.UTC(2026, 0, 1);
 
@@ -152,63 +152,3 @@ export const SUGGESTED_QUESTIONS = [
 
 /** The seed documents cite S1 to S3, so those are attached to the seed document that cites them. */
 export const INITIAL_ATTACHMENTS: DocumentSource[] = reconcileAttachments([], [INITIAL_PROJECT], INITIAL_SOURCES, SEED_TIME);
-
-const passage = (sourceId: SourceId, section: string, excerpt: string, score: number): RetrievedPassage => ({
-  sourceId,
-  section,
-  excerpt,
-  score,
-});
-
-export interface MockReply {
-  keywords: string[];
-  content: string;
-  cited: SourceId[];
-  retrieved: RetrievedPassage[];
-}
-
-/** Placeholder replies that point at the sources without asserting new findings. */
-export const MOCK_REPLIES: MockReply[] = [
-  {
-    keywords: ["transformer", "attention"],
-    content:
-      "In this document, the Transformer is introduced as the architecture that replaced recurrence with self-attention [S2], and it is later connected to pre-training approaches [S3]. This is a mock response; full retrieval will be added in a later milestone.",
-    cited: ["S2", "S3"],
-    retrieved: [
-      passage("S2", "Section 2", "Self-attention lets every position attend to every other position.", 0.82),
-      passage("S1", "Section 1", "Long-range dependencies in sequential data remained difficult.", 0.61),
-    ],
-  },
-  {
-    keywords: ["gap", "open", "limitation", "missing"],
-    content:
-      "Section 3 lists interpretability, data efficiency and evaluation as open questions [S2][S3]. This is a placeholder reply, not an analysis of the papers.",
-    cited: ["S2", "S3"],
-    retrieved: [passage("S3", "Section 3", "Comparisons across studies are complicated by differing benchmarks.", 0.74)],
-  },
-  {
-    keywords: ["summar", "argument", "main"],
-    content:
-      "The document outlines a progression from representation learning [S1], to attention-based architectures [S2], to pre-training and transfer [S3]. This is a mock summary generated without a language model.",
-    cited: ["S1", "S2", "S3"],
-    retrieved: [
-      passage("S1", "Section 1", "Models learn hierarchical representations directly from data.", 0.79),
-      passage("S3", "Section 2.1", "Pre-training followed by fine-tuning became the dominant recipe.", 0.66),
-    ],
-  },
-];
-
-export const FALLBACK_REPLY: MockReply = {
-  keywords: [],
-  content:
-    "I found related passages in your sources [S1][S2]. This is a mock assistant, so it does not generate real answers yet.",
-  cited: ["S1", "S2"],
-  retrieved: [passage("S1", "Section 1", "Deep learning discovers structure in large data sets.", 0.52)],
-};
-
-export const WELCOME_MESSAGE: ChatMessage = {
-  id: "welcome",
-  role: "assistant",
-  content:
-    "Hello. I can help you explore this document and its sources. Ask a question, or choose one of the suggestions below.",
-};

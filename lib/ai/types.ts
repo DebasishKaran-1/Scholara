@@ -101,6 +101,15 @@ export type AiEvent =
   | { type: "done"; finish: FinishReason; usage: UsageReport }
   | { type: "error"; code: AiErrorCode; message: string; retryAfter?: number; counter?: LimitCounter };
 
+/** GET /api/ai/status (M4-B, B-D4). An allow-list of non-secret fields only. */
+export interface AiStatus {
+  available: boolean;
+  provider: "groq" | "mock" | null;
+  model: string | null;
+  /** The server's input budget, so the browser packs to the same limit. */
+  maxInputTokens: number;
+}
+
 /** JSON body of a non-streamed error response (4xx/5xx before streaming starts). */
 export interface AiErrorBody {
   error: { code: AiErrorCode; message: string; retryAfter?: number; counter?: LimitCounter };

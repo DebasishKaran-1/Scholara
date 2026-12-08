@@ -1,12 +1,12 @@
 "use client";
 import { ListTree, MessageSquare, BookOpen, Library, Quote } from "lucide-react";
-import AIChatPanel from "@/components/research/AIChatPanel";
+import AIChatPanel, { type AIChatPanelProps } from "@/components/research/AIChatPanel";
 import OutlinePanel from "@/components/research/OutlinePanel";
 import EvidencePanel, { type EvidencePanelProps } from "@/components/research/EvidencePanel";
 import ReferencesPanel from "@/components/research/ReferencesPanel";
 import SourcesPanel, { type SourcesPanelProps } from "@/components/research/SourcesPanel";
 import type { ComponentProps } from "react";
-import type { OutlineItem, RightPanelTab, Source } from "@/lib/types";
+import type { OutlineItem, RightPanelTab } from "@/lib/types";
 
 interface Props {
   tab: RightPanelTab;
@@ -20,10 +20,8 @@ interface Props {
   evidencePanel: EvidencePanelProps;
   /** Everything the References tab needs. */
   referencesPanel: ComponentProps<typeof ReferencesPanel>;
-  /** Active sources, for the chat panel. */
-  sources: Source[];
-  selectionText: string;
-  onCitationClick: (id: string) => void;
+  /** Everything the AI Chat tab needs. */
+  chatPanel: AIChatPanelProps;
 }
 
 const TABS = [
@@ -62,7 +60,7 @@ export default function RightPanel(p: Props) {
         {p.tab === "references" && <ReferencesPanel {...p.referencesPanel} />}
         {/* Kept mounted so the conversation survives tab switches. */}
         <div className={`h-full ${p.tab === "chat" ? "" : "hidden"}`}>
-          <AIChatPanel sources={p.sources} selectionText={p.selectionText} onCitationClick={p.onCitationClick} />
+          <AIChatPanel {...p.chatPanel} />
         </div>
       </div>
     </div>

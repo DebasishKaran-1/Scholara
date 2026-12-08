@@ -15,7 +15,7 @@ export default function Collapsible({ title, count, defaultOpen = false, childre
       >
         <ChevronRight size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
         {title}
-        {count !== undefined && <span className="text-muted/70">({count})</span>}
+        {count !== undefined && <span className="text-muted">({count})</span>}
       </button>
       {open && <div className="mt-2 space-y-2">{children}</div>}
     </div>

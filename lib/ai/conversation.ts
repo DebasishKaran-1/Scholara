@@ -53,6 +53,56 @@ export interface StoredCitation {
 
 export type MessageStatus = "complete" | "stopped" | "incomplete" | "error";
 
+/**
+ * One passage that was sent with a question (M4-B, decision B-D7). Kept so the user can see exactly what informed an
+ * answer: the per-request marker, the Scholara ids and page, the label, and a short snapshot of the text that was sent.
+ * A reference plus a snapshot, never a copy of the record (A6).
+ */
+export interface StoredPassage {
+  marker: string;
+  kind: PassageKind;
+  label: string;
+  ref: PassageRef;
+  /** The text that was sent, at most QUOTE_SNAPSHOT_CHARS. */
+  quote: string;
+}
+
+/** Counts of research that was not searched or not sent, and why. */
+export interface ContextSkipped {
+  /** PDFs whose text has not been extracted (pending, running, no text, failed or missing). */
+  pdfsWithoutText: number;
+  pdfsOfDeletedSources: number;
+  evidenceOfMissingSources: number;
+  deletedSources: number;
+  /** PDFs of this project not searched because the PDF library was loading or unavailable. */
+  pdfsNotSearched: number;
+  /** Library records that belong to no document of the active project: never searched (strict project boundary). */
+  outsideProject: { sources: number; evidence: number; files: number };
+  /** Passages dropped because the same text was already included. */
+  duplicates: number;
+}
+
+/** What was sent with one question (B-D7). Stored on the answer. */
+export interface ContextReport {
+  scope: ChatScope;
+  projectId?: string;
+  documentId?: string;
+  sent: StoredPassage[];
+  /** Relevant passages left out to stay within the free-tier budget. */
+  omitted: number;
+  /** How many of the sent passages are anchors from the active document (sent whatever the question). */
+  anchors: number;
+  /** Earlier turns sent as conversation history (not research). */
+  historyTurns: number;
+  selectionShortened: boolean;
+  emptyDocument: boolean;
+  /** True when at least one source, evidence or PDF passage was sent. */
+  researchMatched: boolean;
+  pdfLibrary: "ready" | "loading" | "unavailable";
+  estimatedInputTokens: number;
+  skipped: ContextSkipped;
+}
+
 export interface StoredMessage {
   id: string;
   role: "user" | "assistant";
@@ -61,8 +111,10 @@ export interface StoredMessage {
   flags?: { reason: FlagReason; raw: string; at: number }[];
   status: MessageStatus;
   scope?: ChatScope;
-  /** What was sent: counts only, never content. */
-  context?: { passages: number; omitted: number };
+  /** "local": a message written by Scholara itself, not by the AI (B-D3). Absent means AI or user. */
+  origin?: "ai" | "local";
+  /** What was sent. `report` (M4-B) lists every passage with its ids, page and a snapshot; older messages have counts only. */
+  context?: { passages: number; omitted: number; report?: ContextReport };
   usage?: UsageReport;
   model?: string;
   createdAt: number;
@@ -160,9 +212,22 @@ function validRef(v: unknown): v is PassageRef {
   return v.page === undefined || (Number.isInteger(v.page) && (v.page as number) >= 1);
 }
 
+const validPassage = (p: unknown): boolean =>
+  isObj(p) && isStr(p.marker) && KINDS.has(p.kind as string) && isStr(p.label) && validRef(p.ref) && isStr(p.quote) && p.quote.length <= QUOTE_SNAPSHOT_CHARS;
+
+function validContext(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v) || !isNum(v.passages) || !isNum(v.omitted)) return false;
+  if (v.report === undefined) return true;
+  const r = v.report;
+  return isObj(r) && Array.isArray(r.sent) && r.sent.every(validPassage) && isNum(r.omitted) && isNum(r.historyTurns) && isObj(r.skipped);
+}
+
 function validMessage(v: unknown): v is StoredMessage {
   if (!isObj(v)) return false;
   if (!isStr(v.id) || (v.role !== "user" && v.role !== "assistant") || !isStr(v.text) || !STATUSES.has(v.status as string) || !isNum(v.createdAt)) return false;
+  if (v.origin !== undefined && v.origin !== "ai" && v.origin !== "local") return false;
+  if (!validContext(v.context)) return false;
   if (!Array.isArray(v.citations)) return false;
   return v.citations.every(
     (c) => isObj(c) && isStr(c.marker) && KINDS.has(c.kind as string) && validRef(c.ref) && isStr(c.label) && isNum(c.at) && isStr(c.quote) && c.quote.length <= QUOTE_SNAPSHOT_CHARS,

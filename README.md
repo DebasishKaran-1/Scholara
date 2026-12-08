@@ -20,11 +20,36 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## AI assistant (M4-A: server side)
+## AI assistant (M4-A server, M4-B research chat)
 
 Scholara's AI answers questions about your own sources, PDFs, evidence and draft, citing them as `[P#]` markers that the
 server checks against the passages it was sent. It uses **Groq's Free tier only**; there is no paid provider and no paid
 fallback. AI is **off** until `GROQ_API_KEY` is set.
+
+### Using the AI Chat tab (M4-B)
+
+The **AI Chat** tab in the right panel answers questions from the research in the **active project**:
+
+- **Scope:** *This document* (the open document plus the project's research), *Selected text* (your full
+  selection, pinned first) or *This project* (every document of the project).
+- **Strict project boundary:** only this project's documents are read, and only library records that belong to them:
+  sources attached to or cited in a project document, evidence linked to a project document or taken from one of
+  those sources, and PDFs of those sources. Other projects, and library records no project document uses, are never
+  searched or sent (the answer reports how many were left out).
+- **Every question rebuilds its context** from the current text and library: keyword ranking (no embeddings), the
+  open document's outline and opening paragraphs, and the previous question for follow-ups, packed to the free-tier
+  budget. HTML is never sent, only plain text.
+- **Citations** appear as chips with Scholara's own labels and page numbers; they are re-checked against the library
+  every time they are shown (deleted, missing, PDF removed) and never redirected. Clicking one opens the PDF page, the
+  evidence record, the source or the paragraph. **Research used** under each answer lists every passage sent, the
+  conversation history sent (separately) and what was left out and why. The AI's words are interpretation.
+- **One conversation per document**, kept in memory until the page is reloaded (saving conversations is M4-C).
+- When nothing in the project can be sent and there is no earlier conversation, **Scholara answers itself** and
+  says so ("not an AI answer"); the AI is not called and no quota is used.
+- `GET /api/ai/status` is read-only and returns only `available`, `provider`, `model` and `maxInputTokens`; the panel
+  uses it to show "AI is off" before you type. It never returns the key or any other setting.
+- Limitation: if `SCHOLARA_AI_TOKEN` is set, the panel cannot send it, so AI requests from the panel are refused
+  (the panel says so).
 
 ### Setup
 
@@ -49,8 +74,9 @@ fallback. AI is **off** until `GROQ_API_KEY` is set.
 
 ### Data handling
 
-The question, recent conversation turns and the selected passages (excerpts of your sources, PDFs, notes and draft)
-are sent to Groq to produce the answer. Groq's own terms and privacy policy govern that data; Scholara makes **no
+The question, recent conversation turns and the selected passages from the active project (text from your document
+or selection, evidence excerpts and your notes, source details and extracted PDF page text) are sent to Groq to produce
+the answer. The AI Chat tab explains this in a first-use notice and lists what was sent with every answer. Groq's own terms and privacy policy govern that data; Scholara makes **no
 zero-retention claim**. Server logs record only counts, timings, status codes and token usage, never questions,
 passages, titles or keys.
 
@@ -65,8 +91,9 @@ passages, titles or keys.
 ### Tests
 
 All automated tests use the deterministic `MockProvider`: `npm test` needs no key and no network.
-`qa/e2e17-ai-stream.mjs` checks streaming in Chrome and WebKit against a server started with `AI_PROVIDER=mock`
-(see the comment at the top of the suite).
+`qa/e2e17-ai-stream.mjs` (streaming) and `qa/e2e18-ai-chat-context.mjs` (the AI Chat tab: context, project boundary,
+citations, report, history, local reply, Stop, rate limits) run in Chrome and WebKit against a server started with
+`AI_PROVIDER=mock` (see `qa/README.md`).
 
 ## Learn More
 

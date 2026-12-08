@@ -24,7 +24,7 @@ variants, see below). Suites 14–16 were written for M3-I (unified research sea
 ```sh
 # 1. Production build of the app, served on port 3000 (the suites expect http://localhost:3000)
 npm run build
-# Test-server environment for e2e17 (AI streaming): the built-in mock, no Groq key, no network. The raised
+# Test-server environment for e2e17/e2e18 (AI streaming and the AI Chat tab): the built-in mock, no Groq key, no network. The raised
 # AI_LIMIT_* values take effect only because AI_PROVIDER=mock; against Groq they are clamped to the free tier.
 env -u GROQ_API_KEY AI_PROVIDER=mock AI_LIMIT_RPM=1000 AI_LIMIT_TPM=1000000 AI_LIMIT_RPD=100000 AI_LIMIT_TPD=10000000 \
   npm start -- -p 3000          # binds to 127.0.0.1; leave running in another terminal
@@ -33,7 +33,7 @@ env -u GROQ_API_KEY AI_PROVIDER=mock AI_LIMIT_RPM=1000 AI_LIMIT_TPM=1000000 AI_L
 cd qa
 npm ci
 
-# 3. Full matrix: all 17 suites in Chrome, then all 17 in WebKit (about 25 minutes)
+# 3. Full matrix: all 18 suites in Chrome, then all 18 in WebKit (about 30 minutes)
 ./run-matrix.sh                 # same as: ./run-matrix.sh chrome webkit
 ./run-matrix.sh chrome          # one browser only
 ./run-matrix.sh webkit
@@ -54,7 +54,7 @@ run. All of these outputs are git-ignored.
 Suites run one at a time on purpose. Under heavy machine load WebKit can hit 30-second click timeouts that
 are not app failures; rerun the affected suite on a quiet machine before investigating.
 
-## Suites (all 17 run by `run-matrix.sh`, current app)
+## Suites (all 18 run by `run-matrix.sh`, current app)
 
 | Suite | Area | Checks (Chrome / WebKit) |
 |---|---|---|
@@ -75,7 +75,8 @@ are not app failures; rerun the affected suite on a quiet machine before investi
 | `e2e15-m3i-responsive.mjs` | M3-I search at 1440, 1280, 1100, 768 and 390 px: panel layout, overflow, result navigation and return to the search | 60 / 60 |
 | `e2e16-m3i-regression.mjs` | Cross-feature smoke: editor and autosave, citations, references, library search, source add/delete/restore/edit, evidence, PDF extraction, reader and library-wide PDF search, panel toggles, storage version | 21 / 21 |
 | `e2e17-ai-stream.mjs` | M4-A AI route with the mock provider: NDJSON headers, immediate padded first event, progressive text, Stop frees the server, cut-off and mid-stream errors, HTTP statuses, citation mapping and flags, Groq 429 and local waiting | 16 / 16 |
-| **Total** | | **1,161 / 1,160** |
+| `e2e18-ai-chat-context.mjs` | M4-B AI Chat tab with the mock provider (scenarios injected by request routing, no app hooks): first-use notice under its own key, read-only status route, plain-text context, strict project boundary, PDF and evidence passages with pages, citation chips and "Research used" report, click-through, history as labels, one conversation per document, project and selection scope, local "not an AI answer" reply with no request, Stop, cut-off, deleted source state, rate-limit countdown with the question restored, AI off, contrast, 320/768 px | 44 / 44 |
+| **Total** | | **1,221 / 1,220** |
 
 `e2e9-references` has one Chrome-only check: reading the real system clipboard back, which needs the
 clipboard permissions `launch.mjs` grants in Chrome only.

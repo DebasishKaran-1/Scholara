@@ -1,125 +1,193 @@
 "use client";
-import { ArrowUp, Bot } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
-import Collapsible from "@/components/ui/Collapsible";
-import { FALLBACK_REPLY, MOCK_REPLIES, SUGGESTED_QUESTIONS, WELCOME_MESSAGE } from "@/lib/mock-data";
-import type { ChatMessage, ChatScope, Source } from "@/lib/types";
+import { ArrowUp, Bot, Square } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import AnswerView from "@/components/research/ai/AnswerView";
+import type { ChatLibrary, ChatNav } from "@/components/research/ai/citation-view";
+import { useAiChat, type UseAiChatArgs } from "@/components/research/useAiChat";
+import type { ChatScope } from "@/lib/ai/types";
+import { SUGGESTED_QUESTIONS } from "@/lib/mock-data";
 
-interface Props {
-  sources: Source[];
+/**
+ * The AI Chat tab (M4-B): the existing panel layout, now answering from the user's research through /api/ai/chat.
+ * Retrieval, budgets, citations and conversation storage live in lib/ai; this component only renders them.
+ */
+
+export interface AIChatPanelProps extends UseAiChatArgs {
+  documentTitle: string | null;
+  /** The 280-character display copy of the selection (the full text is read at send time). */
   selectionText: string;
-  onCitationClick: (id: string) => void;
+  library: ChatLibrary;
+  nav: ChatNav;
 }
 
-function RichText({ text, onCite }: { text: string; onCite: (id: string) => void }) {
+const WELCOME = "Hello. I can help you explore this document and its sources. Ask a question, or choose one of the suggestions below.";
+const SCOPES: readonly (readonly [ChatScope, string])[] = [
+  ["document", "This document"],
+  ["selection", "Selected text"],
+  ["project", "This project"],
+];
+const SCOPE_LABEL: Record<ChatScope, string> = { document: "This document", selection: "Selected text", project: "This project" };
+
+/* First-use notice (B-D6). Remembered under its own key; the "scholara:v1" payload is never touched. */
+export const NOTICE_KEY = "scholara:ai-notice-seen";
+const noticeListeners = new Set<() => void>();
+const readNoticeSeen = () => {
+  try {
+    return window.localStorage.getItem(NOTICE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const subscribeNotice = (cb: () => void) => {
+  noticeListeners.add(cb);
+  return () => noticeListeners.delete(cb);
+};
+const dismissNotice = () => {
+  try {
+    window.localStorage.setItem(NOTICE_KEY, "1");
+  } catch {
+    /* storage unavailable: the notice simply shows again next time */
+  }
+  noticeListeners.forEach((l) => l());
+};
+
+function FirstUseNotice({ provider, onDismiss }: { provider: "groq" | "mock" | null; onDismiss: () => void }) {
   return (
-    <>
-      {text.split(/(\[S\d+\])/g).map((part, i) => {
-        const m = part.match(/^\[(S\d+)\]$/);
-        return m ? (
-          <button key={i} type="button" onClick={() => onCite(m[1])} className="mx-0.5 rounded bg-accent-soft px-1 py-px align-baseline text-[11px] font-medium text-accent hover:bg-accent/25">
-            {part}
-          </button>
-        ) : (
-          <Fragment key={i}>{part}</Fragment>
-        );
-      })}
-    </>
+    <section aria-label="About AI answers" className="rounded-lg border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">
+      <h3 className="mb-1 text-xs font-medium text-fg">About AI answers</h3>
+      {provider === "mock" ? (
+        <p>This server uses Scholara&apos;s built-in test provider. Nothing is sent to Groq or anywhere else; answers are placeholders.</p>
+      ) : (
+        <>
+          <p>
+            Answers come from <span className="text-fg">Groq</span> (GroqCloud, a US company; data is stored in Google Cloud in the United States), using its{" "}
+            <span className="text-fg">free API tier</span>. There is no cost, and Scholara never upgrades the plan or switches to a paid service.
+          </p>
+          <p className="mt-1.5">When you ask a question, Scholara sends Groq your question, the last few turns of this conversation, and the passages it selects from this project only:</p>
+          <ul className="mt-1 list-disc pl-4">
+            <li>text from your document, or your selected text;</li>
+            <li>evidence excerpts and your notes on them;</li>
+            <li>source details: title, authors, year, journal and abstract;</li>
+            <li>text extracted from your PDFs, with page numbers.</li>
+          </ul>
+          <p className="mt-1.5">
+            Nothing from other projects is sent, and each answer lists exactly what was sent. Groq does not keep your inputs by default but may keep logs for up to 30 days (you can opt out in
+            Groq&apos;s Data Controls). Free limits are small (about 8,000 tokens a minute and 200,000 a day, shared by your Groq organisation). Conversations are kept only until you reload
+            the page.
+          </p>
+        </>
+      )}
+      <button type="button" onClick={onDismiss} className="mt-2 rounded-md border border-line px-2.5 py-1 text-[11px] font-medium text-fg hover:border-accent/50">
+        Got it
+      </button>
+    </section>
   );
 }
 
-export default function AIChatPanel({ sources, selectionText, onCitationClick }: Props) {
-  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+export default function AIChatPanel(p: AIChatPanelProps) {
+  const chat = useAiChat(p);
   const [input, setInput] = useState("");
   const [scope, setScope] = useState<ChatScope>("document");
-  const [thinking, setThinking] = useState(false);
+  const noticeSeen = useSyncExternalStore(subscribeNotice, readNoticeSeen, () => true);
   const endRef = useRef<HTMLDivElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [messages, thinking]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const pendingText = chat.pending?.answer.text;
+  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [chat.thread.length, pendingText, chat.pending?.answer.phase]);
 
-  const sourceById = (id: string) => sources.find((s) => s.id === id);
-  const noSelection = scope === "selection" && !selectionText;
+  const av = chat.availability;
+  const off = av.state === "off";
+  const noSelection = scope === "selection" && !p.selectionText;
+  const blocked = off || av.state === "denied" || !p.documentId || noSelection || chat.cooldown > 0 || chat.busy;
 
-  const send = (raw: string) => {
-    const q = raw.trim();
-    if (!q || thinking) return;
-    setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", content: q, scope }]);
+  const send = async (raw: string) => {
+    if (!raw.trim() || blocked) return;
     setInput("");
-    setThinking(true);
-    const lower = q.toLowerCase();
-    const reply = MOCK_REPLIES.find((r) => r.keywords.some((k) => lower.includes(k))) ?? FALLBACK_REPLY;
-    timer.current = setTimeout(() => {
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "assistant", content: reply.content, cited: reply.cited, retrieved: reply.retrieved }]);
-      setThinking(false);
-    }, 900);
+    let restore: string | null;
+    try {
+      restore = await chat.send(raw, scope);
+    } catch {
+      restore = raw; // never lose the question
+    }
+    if (restore) setInput((cur) => cur || restore);
   };
+
+  const empty = chat.thread.length === 0 && !chat.pending;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
-        {messages.map((m) =>
+        {!noticeSeen && av.state !== "off" && <FirstUseNotice provider={av.state === "available" ? av.status.provider : null} onDismiss={dismissNotice} />}
+
+        {!empty && p.documentTitle && (
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <span className="min-w-0 truncate">Conversation about “{p.documentTitle}”</span>
+            <button type="button" onClick={chat.newConversation} disabled={chat.busy} className="shrink-0 rounded-md border border-line px-2 py-0.5 font-medium hover:border-accent/50 hover:text-fg disabled:opacity-50">
+              New conversation
+            </button>
+          </div>
+        )}
+
+        {empty && (
+          <div className="flex gap-2.5">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"><Bot size={14} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] leading-relaxed text-fg">{WELCOME}</p>
+              {!blocked && (
+                <div className="mt-3 flex flex-col gap-1.5">
+                  {SUGGESTED_QUESTIONS.map((q) => (
+                    <button key={q} type="button" onClick={() => send(q)} className="rounded-lg border border-line px-3 py-2 text-left text-xs text-muted transition-colors hover:border-accent/50 hover:text-fg">{q}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {chat.thread.map(({ message: m, error, notSaved }) =>
           m.role === "user" ? (
             <div key={m.id} className="flex flex-col items-end gap-1">
-              <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-elevated px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">{m.content}</div>
-              <span className="text-[10px] text-muted">{m.scope === "selection" ? "Selected text" : "This document"}</span>
+              <div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-elevated px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">{m.text}</div>
+              <span className="text-[10px] text-muted">{SCOPE_LABEL[m.scope ?? "document"]}{notSaved ? " · not saved" : ""}</span>
             </div>
           ) : (
-            <div key={m.id} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"><Bot size={14} /></span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] leading-relaxed text-fg"><RichText text={m.content} onCite={onCitationClick} /></p>
-                {m.id === WELCOME_MESSAGE.id && messages.length === 1 && (
-                  <div className="mt-3 flex flex-col gap-1.5">
-                    {SUGGESTED_QUESTIONS.map((q) => (
-                      <button key={q} type="button" onClick={() => send(q)} className="rounded-lg border border-line px-3 py-2 text-left text-xs text-muted transition-colors hover:border-accent/50 hover:text-fg">{q}</button>
-                    ))}
-                  </div>
-                )}
-                {m.cited && (
-                  <Collapsible title="Sources cited" count={m.cited.length}>
-                    {m.cited.map((id) => {
-                      const s = sourceById(id);
-                      return (
-                        <button key={id} type="button" onClick={() => onCitationClick(id)} className="block w-full rounded-md border border-line bg-surface p-2 text-left hover:border-accent/50">
-                          <span className="text-[11px] font-medium text-accent">{id}</span>
-                          <span className="ml-2 text-xs text-fg">{s ? s.title : "Source removed"}</span>
-                          {s && <span className="block text-[11px] text-muted">{s.authors[0]?.family ?? "Unknown"} et al., {s.year ?? "n.d."}</span>}
-                        </button>
-                      );
-                    })}
-                  </Collapsible>
-                )}
-                {m.retrieved && (
-                  <Collapsible title="Other passages retrieved" count={m.retrieved.length}>
-                    {m.retrieved.map((r, i) => (
-                      <div key={i} className="rounded-md border border-line bg-surface p-2">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-accent">{r.sourceId} · {r.section}</span>
-                          <span className="text-muted">{Math.round(r.score * 100)}% match</span>
-                        </div>
-                        <p className="mt-1 text-xs italic leading-relaxed text-muted">{r.excerpt}</p>
-                      </div>
-                    ))}
-                  </Collapsible>
-                )}
-              </div>
-            </div>
+            <AnswerView
+              key={m.id}
+              text={m.text}
+              citations={m.citations}
+              flags={m.flags}
+              status={m.status}
+              error={error}
+              report={m.context?.report}
+              usage={m.usage}
+              origin={m.origin}
+              notSaved={notSaved}
+              lib={p.library}
+              nav={p.nav}
+            />
           ),
         )}
-        {thinking && (
-          <div className="flex items-center gap-2.5 text-xs text-muted" role="status">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-accent"><Bot size={14} /></span>
-            Searching sources…
-          </div>
+
+        {chat.pending && (
+          <AnswerView
+            text={chat.pending.answer.text}
+            citations={chat.pending.answer.citations}
+            flags={chat.pending.answer.flags}
+            phase={chat.pending.answer.phase}
+            stalled={chat.stalled}
+            lib={p.library}
+            nav={p.nav}
+          />
         )}
         <div ref={endRef} />
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="shrink-0 border-t border-line p-3">
+        {off && <p role="status" className="mb-2 text-[11px] leading-relaxed text-amber-200">AI is off. Add GROQ_API_KEY to the server&apos;s .env.local (Groq free tier) and restart Scholara.</p>}
+        {av.state === "denied" && <p role="status" className="mb-2 text-[11px] leading-relaxed text-amber-200">{av.message} The AI Chat panel cannot send the local access token (SCHOLARA_AI_TOKEN).</p>}
+        {chat.cooldown > 0 && <p role="status" className="mb-2 text-[11px] leading-relaxed text-amber-200">Groq&apos;s free-tier limit was reached. You can ask again in {chat.cooldown} s.</p>}
+        {chat.busyElsewhere && <p role="status" className="mb-2 text-[11px] text-muted">Answering a question in another document…</p>}
         <div role="radiogroup" aria-label="Question scope" className="mb-2 inline-flex rounded-md border border-line p-0.5">
-          {([["document", "This document"], ["selection", "Selected text"]] as const).map(([v, label]) => (
+          {SCOPES.map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={scope === v} onClick={() => setScope(v)} className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${scope === v ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}>
               {label}
             </button>
@@ -127,22 +195,30 @@ export default function AIChatPanel({ sources, selectionText, onCitationClick }:
         </div>
         {scope === "selection" && (
           <p className="mb-2 line-clamp-2 text-[11px] text-muted">
-            {selectionText ? <>“{selectionText}”</> : "Select text in the editor to ask about it."}
+            {p.selectionText ? <>“{p.selectionText}”</> : "Select text in the editor to ask about it."}
           </p>
         )}
+        {scope === "project" && <p className="mb-2 text-[11px] text-muted">Searches every document in this project and its research.</p>}
         <div className="flex items-end gap-2 rounded-xl border border-line bg-surface p-2 focus-within:border-accent/60">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!noSelection) send(input); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
             rows={1}
+            maxLength={4000}
             placeholder="Ask about your research…"
             aria-label="Message"
             className="max-h-28 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13px] text-fg outline-none placeholder:text-muted/70"
           />
-          <button type="submit" aria-label="Send" disabled={!input.trim() || thinking || noSelection} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
-            <ArrowUp size={16} />
-          </button>
+          {chat.busy ? (
+            <button type="button" aria-label="Stop" onClick={chat.stop} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-fg transition-colors hover:bg-elevated/80">
+              <Square size={14} />
+            </button>
+          ) : (
+            <button type="submit" aria-label="Send" disabled={!input.trim() || blocked} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+              <ArrowUp size={16} />
+            </button>
+          )}
         </div>
       </form>
     </div>

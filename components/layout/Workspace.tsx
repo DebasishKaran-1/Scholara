@@ -22,6 +22,8 @@ import type { CitationData } from "@/lib/citation-model";
 import { activeSources, authorsLine, createSource, deletedSources, findDuplicates, restoreSource, softDeleteSource, updateSource, type DuplicateMatch, type SourceErrors, type SourceInput } from "@/lib/sources";
 import type { DocumentEvidence, DocumentSource, Evidence, NavItemId, OutlineItem, Project, RightPanelTab, SaveStatus, Source } from "@/lib/types";
 import RightPanel from "./RightPanel";
+import type { AIChatPanelProps } from "@/components/research/AIChatPanel";
+import type { ResearchSnapshot } from "@/lib/ai/retrieval/collect";
 import EvidenceFormDialog from "@/components/research/EvidenceFormDialog";
 import PdfImportDialog, { type ImportResult, type ImportTarget } from "@/components/research/PdfImportDialog";
 import PdfReaderDialog, { type PdfCapture } from "@/components/research/PdfReaderDialog";
@@ -650,6 +652,76 @@ export default function Workspace() {
 
   const citationCount = countCitations(htmlByDoc[activeDoc?.id ?? ""] ?? "");
 
+  /* ---------- AI Chat (M4-B) ---------- */
+
+  /** The latest research, read when a question is sent (never cached). The project boundary is applied in lib/ai. */
+  const getResearchSnapshot = (): ResearchSnapshot => {
+    const l = latest.current;
+    return {
+      projects: l.projects,
+      activeDocId: l.activeDocId,
+      html: htmlRef.current,
+      sources: l.sources,
+      attachments: l.attachments,
+      evidence: l.evidence,
+      evidenceLinks: l.evidenceLinks,
+      files: pdfLib.files,
+      readPages: pdfLib.readPages,
+    };
+  };
+
+  /** The full selected text (the panel shows a 280-character copy). */
+  const getEditorSelection = () => {
+    if (!editor) return "";
+    const { from, to, empty } = editor.state.selection;
+    return empty ? "" : editor.state.doc.textBetween(from, to, "\n");
+  };
+
+  /** Scrolls to the paragraph of the open document that starts like `quote`. False when it cannot be found. */
+  const findInDocument = (documentId: string, quote: string) => {
+    if (!editor || activeDoc?.id !== documentId) return false;
+    // Citations are written out as text in the snapshot, but are nodes in the editor: match the words before the first one.
+    const needle = quote.replace(/…$/, "").split("(")[0].replace(/\s+/g, " ").trim().slice(0, 80);
+    if (needle.length < 8) return false;
+    let found: number | null = null;
+    editor.state.doc.descendants((node, pos) => {
+      if (found !== null) return false;
+      if (node.isTextblock && node.textContent.replace(/\s+/g, " ").includes(needle)) {
+        found = pos;
+        return false;
+      }
+    });
+    if (found === null) return false;
+    editor.chain().focus().setTextSelection((found as number) + 1).scrollIntoView().run();
+    return true;
+  };
+
+  const chatPanel: AIChatPanelProps = {
+    projectId: activeProject.id,
+    documentId: activeDoc?.id ?? null,
+    documentTitle: activeDoc?.title ?? null,
+    documentIds: projects.flatMap((p) => p.documents.map((d) => d.id)),
+    getSnapshot: getResearchSnapshot,
+    getSelection: getEditorSelection,
+    pdfLibrary: pdfLib.status,
+    selectionText,
+    library: {
+      sources,
+      evidence,
+      files: pdfLib.files,
+      filesReady: libraryReady,
+      documentExists: (id) => projects.some((p) => p.documents.some((d) => d.id === id)),
+    },
+    nav: {
+      openPdf: (fileId, page, quote) => {
+        if (pdfLib.files.some((f) => f.id === fileId)) openPdf(fileId, page, quote?.replace(/…$/, ""));
+      },
+      openEvidence: openEvidenceFromSearch,
+      openSource: (id, state) => (state === "active" ? showSource(id) : openSourceFromSearch(id, "deleted")),
+      findInDocument,
+    },
+  };
+
   const sidebarOpen = !leftCollapsed;
   const rightOpen = !rightCollapsed;
 
@@ -813,9 +885,7 @@ export default function Workspace() {
             onRestore: restoreDeletedSource,
             onViewSource: showSource,
           }}
-          sources={liveSources}
-          selectionText={selectionText}
-          onCitationClick={showSource}
+          chatPanel={chatPanel}
         />
       </aside>
 

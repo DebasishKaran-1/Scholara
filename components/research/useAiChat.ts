@@ -1,12 +1,10 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BUDGET } from "@/lib/ai/budget";
 import { fetchAiStatus, streamChat } from "@/lib/ai/client/chat-client";
-import { type AnswerError, type AnswerState, endAnswer, initialAnswer, reduceAnswer, sending, toStoredMessage } from "@/lib/ai/client/chat-state";
-import { localReplyText } from "@/lib/ai/client/local-reply";
-import { type ContextReport, ConversationStoreError, createMemoryConversationStore, type StoredMessage } from "@/lib/ai/conversation";
-import { historyFor, previousQuestion } from "@/lib/ai/history";
-import { buildResearchContext, type PdfLibraryState } from "@/lib/ai/research-context";
+import { askContext, type PendingAnswer, runTurn, type ThreadEntry, type TurnDeps } from "@/lib/ai/client/run-turn";
+import { ConversationStoreError, createMemoryConversationStore } from "@/lib/ai/conversation";
+import type { PdfLibraryState } from "@/lib/ai/research-context";
 import type { ResearchSnapshot } from "@/lib/ai/retrieval/collect";
 import type { AiStatus, ChatScope } from "@/lib/ai/types";
 
@@ -20,20 +18,7 @@ import type { AiStatus, ChatScope } from "@/lib/ai/types";
  * - Deleting the document a question was asked in stops that request.
  */
 
-export interface ThreadEntry {
-  message: StoredMessage;
-  /** Why the answer failed, shown with it. Kept in memory with the thread, not in the stored message. */
-  error?: AnswerError;
-  /** The answer is shown but could not be stored (A6 limits). */
-  notSaved?: string;
-}
-
-export interface PendingAnswer {
-  documentId: string;
-  conversationId: string;
-  answer: AnswerState;
-  report?: ContextReport;
-}
+export type { PendingAnswer, ThreadEntry };
 
 export type AiAvailability = { state: "checking" } | { state: "available"; status: AiStatus } | { state: "off" } | { state: "denied"; message: string } | { state: "unknown" };
 
@@ -120,90 +105,62 @@ export function useAiChat(args: UseAiChatArgs) {
     [store, appendEntry],
   );
 
+  /** The effects of one turn, handed to `runTurn` (M4-D S0, D16): the flow itself lives in lib/ai/client/run-turn.ts. */
+  const turnDeps = useMemo<TurnDeps>(
+    () => ({
+      store,
+      save,
+      streamChat,
+      newId,
+      now: () => Date.now(),
+      conversationFor: (documentId) => convOf.current.get(documentId),
+      rememberConversation: (documentId, conversationId) => {
+        convOf.current.set(documentId, conversationId);
+        setConvView((v) => ({ ...v, [documentId]: conversationId }));
+      },
+      busy: {
+        tryStart: () => {
+          if (busyRef.current) return false;
+          busyRef.current = true;
+          return true;
+        },
+        end: () => {
+          abortRef.current = null;
+          busyRef.current = false;
+        },
+      },
+      beginRequest: () => {
+        const ac = new AbortController();
+        abortRef.current = ac;
+        return ac;
+      },
+      ui: {
+        setPending,
+        setPendingAnswer: (answer) => setPending((p) => (p ? { ...p, answer } : p)),
+        markActivity: () => {
+          lastEventAt.current = Date.now();
+        },
+        setStalled,
+        setCooldownUntil,
+        setAvailabilityOff: () => setAvailability({ state: "off" }),
+      },
+    }),
+    [store, save],
+  );
+
   /** Sends a question. Resolves to the question to put back in the input when it was not answered (errors before streaming). */
   const send = useCallback(
     async (rawQuestion: string, scope: ChatScope): Promise<string | null> => {
-      const question = rawQuestion.trim();
       const a = argsRef.current;
-      if (!question || busyRef.current || !a.documentId || !a.projectId) return rawQuestion;
-      busyRef.current = true;
-      const documentId = a.documentId;
-      try {
-        let convId = convOf.current.get(documentId);
-        if (!convId) {
-          convId = (await store.createConversation({ projectId: a.projectId, documentId, title: question })).id;
-          convOf.current.set(documentId, convId);
-          const id = convId;
-          setConvView((v) => ({ ...v, [documentId]: id }));
-        }
-        const before = (await store.getConversation(convId))?.messages ?? [];
-        await save(convId, { message: { id: newId(), role: "user", text: question, citations: [], status: "complete", scope, createdAt: Date.now() } });
-
-        const ac = new AbortController();
-        abortRef.current = ac;
-        lastEventAt.current = Date.now();
-        setStalled(false);
-        let state = initialAnswer();
-        setPending({ documentId, conversationId: convId, answer: state });
-
-        const maxInput = availability.state === "available" ? availability.status.maxInputTokens : DEFAULT_BUDGET.maxInputTokens;
-        let ctx: Awaited<ReturnType<typeof buildResearchContext>>;
-        try {
-          ctx = await buildResearchContext({
-            question,
-            scope,
-            snapshot: a.getSnapshot(),
-            pdfLibrary: a.pdfLibrary,
-            selection: scope === "selection" ? a.getSelection() : undefined,
-            history: historyFor(before),
-            previousQuestion: previousQuestion(before),
-            budget: { maxInputTokens: maxInput, maxCompletionTokens: DEFAULT_BUDGET.maxCompletionTokens },
-          });
-        } catch {
-          // Reading the research failed (for example the PDF text store). Nothing was sent; give the question back.
-          setPending(null);
-          const message = "Scholara could not gather the research for this question, so nothing was sent to the AI. Try again.";
-          await save(convId, { message: { id: newId(), role: "assistant", origin: "local", text: "", citations: [], status: "error", scope, createdAt: Date.now() }, error: { code: "server", message } });
-          return question;
-        }
-        const report = ctx.report;
-
-        if (ac.signal.aborted) {
-          state = endAnswer(state, true);
-        } else if (ctx.nothingToSend) {
-          // B-D3: Scholara's own message. Not an AI answer; nothing is sent.
-          setPending(null);
-          await save(convId, {
-            message: { id: newId(), role: "assistant", origin: "local", text: localReplyText(report), citations: [], status: "complete", scope, context: { passages: 0, omitted: report.omitted, report }, createdAt: Date.now() },
-          });
-          return null;
-        } else {
-          state = sending(state);
-          setPending({ documentId, conversationId: convId, answer: state, report });
-          for await (const e of streamChat(ctx.body, { signal: ac.signal })) {
-            lastEventAt.current = Date.now();
-            state = reduceAnswer(state, e, report.sent);
-            const snap = state;
-            setPending((p) => (p ? { ...p, answer: snap } : p));
-          }
-          state = endAnswer(state, ac.signal.aborted);
-        }
-
-        setPending(null);
-        setStalled(false);
-        const err = state.error;
-        if (err && (err.code === "rate_limited" || err.code === "local_limit" || err.code === "busy") && err.retryAfter) setCooldownUntil(Date.now() + err.retryAfter * 1000);
-        if (err?.code === "not_configured") setAvailability({ state: "off" });
-        await save(convId, { message: toStoredMessage(state, { id: newId(), createdAt: Date.now(), report }), ...(err ? { error: err } : {}) });
-        // Nothing was answered: give the question back.
-        return state.status === "error" && !state.text ? question : null;
-      } finally {
-        abortRef.current = null;
-        busyRef.current = false;
-        setPending(null);
-      }
+      const maxInput = availability.state === "available" ? availability.status.maxInputTokens : DEFAULT_BUDGET.maxInputTokens;
+      return runTurn(turnDeps, {
+        rawQuestion,
+        scope,
+        ids: a.documentId && a.projectId ? { projectId: a.projectId, documentId: a.documentId } : null,
+        buildContext: (before, question) => askContext(a, scope, question, before, maxInput),
+      });
     },
-    [store, save, availability],
+    [turnDeps, availability],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);

@@ -1,0 +1,837 @@
+[
+  {
+    "name": "document scope, no history",
+    "nothingToSend": false,
+    "body": {
+      "question": "What about attention?",
+      "scope": "document",
+      "history": [],
+      "passages": [
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "text": "Headings: Introduction · Methods",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "text": "This review traces neural architectures (Vaswani, 2017).",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "text": "We compare transformers and recurrent models.",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "text": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "ref": {
+            "sourceId": "S1"
+          }
+        },
+        {
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "text": "Page two about attention training.",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          }
+        },
+        {
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "text": "Self-attention layers are fast to compute in parallel.",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          }
+        }
+      ],
+      "omitted": 0,
+      "task": "chat",
+      "retrieval": {
+        "pdfsWithoutText": 1
+      }
+    },
+    "report": {
+      "scope": "document",
+      "projectId": "p1",
+      "documentId": "d1",
+      "sent": [
+        {
+          "marker": "P1",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "Headings: Introduction · Methods",
+          "passage": "Headings: Introduction · Methods",
+          "fp": "1f03c31c05b985"
+        },
+        {
+          "marker": "P2",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "This review traces neural architectures (Vaswani, 2017).",
+          "passage": "This review traces neural architectures (Vaswani, 2017).",
+          "fp": "4526e4930eb6d"
+        },
+        {
+          "marker": "P3",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "We compare transformers and recurrent models.",
+          "passage": "We compare transformers and recurrent models.",
+          "fp": "365fa4e3e800b"
+        },
+        {
+          "marker": "P4",
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "ref": {
+            "sourceId": "S1"
+          },
+          "quote": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "passage": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "fp": "1be4cdf198f288",
+          "fieldFp": "1be4cdf198f288",
+          "sourceTitle": "Attention is all you need"
+        },
+        {
+          "marker": "P5",
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          },
+          "quote": "Page two about attention training.",
+          "passage": "Page two about attention training.",
+          "fp": "118d55ff82d9ab",
+          "fieldFp": "118d55ff82d9ab",
+          "sourceTitle": "Attention is all you need",
+          "fileHash": "pdf-1"
+        },
+        {
+          "marker": "P6",
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          },
+          "quote": "Self-attention layers are fast to compute in parallel.",
+          "passage": "Self-attention layers are fast to compute in parallel.",
+          "fp": "1fab6fc8b84756",
+          "fieldFp": "1fab6fc8b84756",
+          "sourceTitle": "Attention is all you need"
+        }
+      ],
+      "omitted": 0,
+      "anchors": 3,
+      "historyTurns": 0,
+      "selectionShortened": false,
+      "emptyDocument": false,
+      "researchMatched": true,
+      "pdfLibrary": "ready",
+      "estimatedInputTokens": 816,
+      "skipped": {
+        "pdfsWithoutText": 1,
+        "pdfsOfDeletedSources": 0,
+        "evidenceOfMissingSources": 0,
+        "deletedSources": 0,
+        "pdfsNotSearched": 0,
+        "outsideProject": {
+          "sources": 1,
+          "evidence": 1,
+          "files": 1
+        },
+        "duplicates": 1
+      },
+      "promptVersion": 2,
+      "retrievalNote": {
+        "pdfsWithoutText": 1
+      }
+    }
+  },
+  {
+    "name": "document scope, with history and previous question",
+    "nothingToSend": false,
+    "body": {
+      "question": "And its weaknesses?",
+      "scope": "document",
+      "history": [
+        {
+          "role": "user",
+          "text": "Tell me about attention"
+        },
+        {
+          "role": "assistant",
+          "text": "Attention lets a model weigh positions o (Vaswani (2017), PDF page 1)f a sequence. Transformers rely on it."
+        }
+      ],
+      "passages": [
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "text": "Headings: Introduction · Methods",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "text": "This review traces neural architectures (Vaswani, 2017).",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "text": "We compare transformers and recurrent models.",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "text": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "ref": {
+            "sourceId": "S1"
+          }
+        },
+        {
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "text": "Page two about attention training.",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          }
+        },
+        {
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "text": "Self-attention layers are fast to compute in parallel.",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          }
+        }
+      ],
+      "omitted": 0,
+      "task": "chat",
+      "retrieval": {
+        "pdfsWithoutText": 1
+      }
+    },
+    "report": {
+      "scope": "document",
+      "projectId": "p1",
+      "documentId": "d1",
+      "sent": [
+        {
+          "marker": "P1",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "Headings: Introduction · Methods",
+          "passage": "Headings: Introduction · Methods",
+          "fp": "1f03c31c05b985"
+        },
+        {
+          "marker": "P2",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "This review traces neural architectures (Vaswani, 2017).",
+          "passage": "This review traces neural architectures (Vaswani, 2017).",
+          "fp": "4526e4930eb6d"
+        },
+        {
+          "marker": "P3",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "We compare transformers and recurrent models.",
+          "passage": "We compare transformers and recurrent models.",
+          "fp": "365fa4e3e800b"
+        },
+        {
+          "marker": "P4",
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "ref": {
+            "sourceId": "S1"
+          },
+          "quote": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "passage": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "fp": "1be4cdf198f288",
+          "fieldFp": "1be4cdf198f288",
+          "sourceTitle": "Attention is all you need"
+        },
+        {
+          "marker": "P5",
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          },
+          "quote": "Page two about attention training.",
+          "passage": "Page two about attention training.",
+          "fp": "118d55ff82d9ab",
+          "fieldFp": "118d55ff82d9ab",
+          "sourceTitle": "Attention is all you need",
+          "fileHash": "pdf-1"
+        },
+        {
+          "marker": "P6",
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          },
+          "quote": "Self-attention layers are fast to compute in parallel.",
+          "passage": "Self-attention layers are fast to compute in parallel.",
+          "fp": "1fab6fc8b84756",
+          "fieldFp": "1fab6fc8b84756",
+          "sourceTitle": "Attention is all you need"
+        }
+      ],
+      "omitted": 0,
+      "anchors": 3,
+      "historyTurns": 2,
+      "selectionShortened": false,
+      "emptyDocument": false,
+      "researchMatched": true,
+      "pdfLibrary": "ready",
+      "estimatedInputTokens": 868,
+      "skipped": {
+        "pdfsWithoutText": 1,
+        "pdfsOfDeletedSources": 0,
+        "evidenceOfMissingSources": 0,
+        "deletedSources": 0,
+        "pdfsNotSearched": 0,
+        "outsideProject": {
+          "sources": 1,
+          "evidence": 1,
+          "files": 1
+        },
+        "duplicates": 1
+      },
+      "promptVersion": 2,
+      "retrievalNote": {
+        "pdfsWithoutText": 1
+      }
+    }
+  },
+  {
+    "name": "project scope",
+    "nothingToSend": false,
+    "body": {
+      "question": "Compare recurrent models and attention",
+      "scope": "project",
+      "history": [],
+      "passages": [
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "text": "Headings: Introduction · Methods",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "text": "This review traces neural architectures (Vaswani, 2017).",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "text": "We compare transformers and recurrent models.",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "evidence",
+          "cls": "captured_finding",
+          "label": "Bengio (2003), p. 12",
+          "text": "Recurrent models struggle with long-range dependencies.",
+          "ref": {
+            "sourceId": "S2",
+            "evidenceId": "ev-2"
+          }
+        },
+        {
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "text": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "ref": {
+            "sourceId": "S1"
+          }
+        },
+        {
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Bengio (2003)",
+          "text": "Recurrent networks. 2003",
+          "ref": {
+            "sourceId": "S2"
+          }
+        },
+        {
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "text": "Page two about attention training.",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          }
+        },
+        {
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "text": "Self-attention layers are fast to compute in parallel.",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d2”",
+          "text": "Notes about tokenisation and attention budgets.",
+          "ref": {
+            "documentId": "d2"
+          }
+        }
+      ],
+      "omitted": 0,
+      "task": "chat",
+      "retrieval": {
+        "pdfsWithoutText": 1
+      }
+    },
+    "report": {
+      "scope": "project",
+      "projectId": "p1",
+      "documentId": "d1",
+      "sent": [
+        {
+          "marker": "P1",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "Headings: Introduction · Methods",
+          "passage": "Headings: Introduction · Methods",
+          "fp": "1f03c31c05b985"
+        },
+        {
+          "marker": "P2",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "This review traces neural architectures (Vaswani, 2017).",
+          "passage": "This review traces neural architectures (Vaswani, 2017).",
+          "fp": "4526e4930eb6d"
+        },
+        {
+          "marker": "P3",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "We compare transformers and recurrent models.",
+          "passage": "We compare transformers and recurrent models.",
+          "fp": "365fa4e3e800b"
+        },
+        {
+          "marker": "P4",
+          "kind": "evidence",
+          "cls": "captured_finding",
+          "label": "Bengio (2003), p. 12",
+          "ref": {
+            "sourceId": "S2",
+            "evidenceId": "ev-2"
+          },
+          "quote": "Recurrent models struggle with long-range dependencies.",
+          "passage": "Recurrent models struggle with long-range dependencies.",
+          "fp": "1d4d427d60ece3",
+          "fieldFp": "1d4d427d60ece3",
+          "sourceTitle": "Recurrent networks"
+        },
+        {
+          "marker": "P5",
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Vaswani (2017)",
+          "ref": {
+            "sourceId": "S1"
+          },
+          "quote": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "passage": "Attention is all you need. 2017. Abstract: Transformers rely on attention.",
+          "fp": "1be4cdf198f288",
+          "fieldFp": "1be4cdf198f288",
+          "sourceTitle": "Attention is all you need"
+        },
+        {
+          "marker": "P6",
+          "kind": "source",
+          "cls": "source_details",
+          "label": "Bengio (2003)",
+          "ref": {
+            "sourceId": "S2"
+          },
+          "quote": "Recurrent networks. 2003",
+          "passage": "Recurrent networks. 2003",
+          "fp": "1aa9e6bb74f11d",
+          "fieldFp": "1aa9e6bb74f11d",
+          "sourceTitle": "Recurrent networks"
+        },
+        {
+          "marker": "P7",
+          "kind": "pdf",
+          "cls": "pdf_text",
+          "label": "Vaswani (2017), PDF page 2",
+          "ref": {
+            "sourceId": "S1",
+            "fileId": "pdf-1",
+            "page": 2
+          },
+          "quote": "Page two about attention training.",
+          "passage": "Page two about attention training.",
+          "fp": "118d55ff82d9ab",
+          "fieldFp": "118d55ff82d9ab",
+          "sourceTitle": "Attention is all you need",
+          "fileHash": "pdf-1"
+        },
+        {
+          "marker": "P8",
+          "kind": "evidence",
+          "cls": "source_quotation",
+          "label": "Vaswani (2017), PDF page 1",
+          "ref": {
+            "sourceId": "S1",
+            "evidenceId": "ev-1",
+            "fileId": "pdf-1",
+            "page": 1
+          },
+          "quote": "Self-attention layers are fast to compute in parallel.",
+          "passage": "Self-attention layers are fast to compute in parallel.",
+          "fp": "1fab6fc8b84756",
+          "fieldFp": "1fab6fc8b84756",
+          "sourceTitle": "Attention is all you need"
+        },
+        {
+          "marker": "P9",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d2”",
+          "ref": {
+            "documentId": "d2"
+          },
+          "quote": "Notes about tokenisation and attention budgets.",
+          "passage": "Notes about tokenisation and attention budgets.",
+          "fp": "5115c66e6368c"
+        }
+      ],
+      "omitted": 0,
+      "anchors": 3,
+      "historyTurns": 0,
+      "selectionShortened": false,
+      "emptyDocument": false,
+      "researchMatched": true,
+      "pdfLibrary": "ready",
+      "estimatedInputTokens": 908,
+      "skipped": {
+        "pdfsWithoutText": 1,
+        "pdfsOfDeletedSources": 0,
+        "evidenceOfMissingSources": 0,
+        "deletedSources": 0,
+        "pdfsNotSearched": 0,
+        "outsideProject": {
+          "sources": 1,
+          "evidence": 1,
+          "files": 1
+        },
+        "duplicates": 2
+      },
+      "promptVersion": 2,
+      "retrievalNote": {
+        "pdfsWithoutText": 1
+      }
+    }
+  },
+  {
+    "name": "selection scope",
+    "nothingToSend": false,
+    "body": {
+      "question": "Explain this",
+      "scope": "selection",
+      "history": [],
+      "passages": [
+        {
+          "kind": "selection",
+          "cls": "user_selection",
+          "label": "Your selection",
+          "text": "Self-attention layers are fast to compute in parallel.",
+          "ref": {
+            "documentId": "d1"
+          }
+        }
+      ],
+      "omitted": 0,
+      "task": "chat",
+      "retrieval": {
+        "noResearchMatched": true,
+        "pdfsWithoutText": 1
+      }
+    },
+    "report": {
+      "scope": "selection",
+      "projectId": "p1",
+      "documentId": "d1",
+      "sent": [
+        {
+          "marker": "P1",
+          "kind": "selection",
+          "cls": "user_selection",
+          "label": "Your selection",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "Self-attention layers are fast to compute in parallel.",
+          "passage": "Self-attention layers are fast to compute in parallel.",
+          "fp": "1fab6fc8b84756"
+        }
+      ],
+      "omitted": 0,
+      "anchors": 0,
+      "historyTurns": 0,
+      "selectionShortened": false,
+      "emptyDocument": false,
+      "researchMatched": false,
+      "pdfLibrary": "ready",
+      "estimatedInputTokens": 646,
+      "skipped": {
+        "pdfsWithoutText": 1,
+        "pdfsOfDeletedSources": 0,
+        "evidenceOfMissingSources": 0,
+        "deletedSources": 0,
+        "pdfsNotSearched": 0,
+        "outsideProject": {
+          "sources": 1,
+          "evidence": 1,
+          "files": 1
+        },
+        "duplicates": 0
+      },
+      "promptVersion": 2,
+      "retrievalNote": {
+        "noResearchMatched": true,
+        "pdfsWithoutText": 1
+      }
+    }
+  },
+  {
+    "name": "nothing matched",
+    "nothingToSend": false,
+    "body": {
+      "question": "zzzz qqqq",
+      "scope": "project",
+      "history": [],
+      "passages": [
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "text": "Headings: Introduction · Methods",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "text": "This review traces neural architectures (Vaswani, 2017).",
+          "ref": {
+            "documentId": "d1"
+          }
+        },
+        {
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "text": "We compare transformers and recurrent models.",
+          "ref": {
+            "documentId": "d1"
+          }
+        }
+      ],
+      "omitted": 0,
+      "task": "chat",
+      "retrieval": {
+        "noResearchMatched": true,
+        "pdfsWithoutText": 1
+      }
+    },
+    "report": {
+      "scope": "project",
+      "projectId": "p1",
+      "documentId": "d1",
+      "sent": [
+        {
+          "marker": "P1",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, outline",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "Headings: Introduction · Methods",
+          "passage": "Headings: Introduction · Methods",
+          "fp": "1f03c31c05b985"
+        },
+        {
+          "marker": "P2",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Introduction",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "This review traces neural architectures (Vaswani, 2017).",
+          "passage": "This review traces neural architectures (Vaswani, 2017).",
+          "fp": "4526e4930eb6d"
+        },
+        {
+          "marker": "P3",
+          "kind": "draft",
+          "cls": "user_draft",
+          "label": "Your draft “d1”, Methods",
+          "ref": {
+            "documentId": "d1"
+          },
+          "quote": "We compare transformers and recurrent models.",
+          "passage": "We compare transformers and recurrent models.",
+          "fp": "365fa4e3e800b"
+        }
+      ],
+      "omitted": 0,
+      "anchors": 3,
+      "historyTurns": 0,
+      "selectionShortened": false,
+      "emptyDocument": false,
+      "researchMatched": false,
+      "pdfLibrary": "ready",
+      "estimatedInputTokens": 708,
+      "skipped": {
+        "pdfsWithoutText": 1,
+        "pdfsOfDeletedSources": 0,
+        "evidenceOfMissingSources": 0,
+        "deletedSources": 0,
+        "pdfsNotSearched": 0,
+        "outsideProject": {
+          "sources": 1,
+          "evidence": 1,
+          "files": 1
+        },
+        "duplicates": 0
+      },
+      "promptVersion": 2,
+      "retrievalNote": {
+        "noResearchMatched": true,
+        "pdfsWithoutText": 1
+      }
+    }
+  }
+]

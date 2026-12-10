@@ -45,6 +45,12 @@ function parseRetrieval(v: unknown): RetrievalNote | undefined {
   if (omitted) out.omitted = omitted;
   const pdfs = count(v.pdfsWithoutText);
   if (pdfs) out.pdfsWithoutText = pdfs;
+  const sel = count(v.sourcesSelected);
+  if (sel) out.sourcesSelected = sel;
+  const noText = count(v.sourcesWithoutText);
+  if (noText) out.sourcesWithoutText = noText;
+  const budget = count(v.sourcesOmittedForBudget);
+  if (budget) out.sourcesOmittedForBudget = budget;
   return Object.keys(out).length ? out : undefined;
 }
 

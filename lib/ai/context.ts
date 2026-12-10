@@ -1,5 +1,5 @@
 import { type Budget, DEFAULT_BUDGET, estimateTokens, HISTORY_SHARE, MAX_HISTORY_TURN_CHARS, MAX_HISTORY_TURNS, MAX_PASSAGES, MAX_QUESTION_CHARS } from "./budget";
-import { formatPassage, RETRIEVAL_NOTE_RESERVE_CHARS, SYSTEM_PROMPT } from "./prompt";
+import { formatPassage, RETRIEVAL_NOTE_RESERVE_CHARS, SYNTHESIS_NOTE_RESERVE_CHARS, SYNTHESIS_PROMPT_RESERVE_TOKENS, SYSTEM_PROMPT } from "./prompt";
 import type { Ranked } from "./retrieval/rank";
 import type { ChatRequestBody, ChatScope, ContextPassage, HistoryTurn } from "./types";
 
@@ -32,6 +32,11 @@ export const PROMPT_OVERHEAD_TOKENS = estimateTokens(SYSTEM_PROMPT) + 40;
 /** Room kept for the retrieval note (plan 7.1), whatever it ends up saying. */
 export const RETRIEVAL_NOTE_TOKENS = estimateTokens("x".repeat(RETRIEVAL_NOTE_RESERVE_CHARS));
 
+/** Fixed prompt cost for a task. Chat is exactly `PROMPT_OVERHEAD_TOKENS`; synthesis budgets against its reserve (plan S-AC5). */
+export const promptOverheadTokens = (task: "chat" | "synthesis" = "chat"): number => (task === "synthesis" ? SYNTHESIS_PROMPT_RESERVE_TOKENS + 40 : PROMPT_OVERHEAD_TOKENS);
+/** Room kept for the retrieval note, per task. Chat is exactly `RETRIEVAL_NOTE_TOKENS`. */
+export const retrievalNoteTokens = (task: "chat" | "synthesis" = "chat"): number => (task === "synthesis" ? estimateTokens("x".repeat(SYNTHESIS_NOTE_RESERVE_CHARS)) : RETRIEVAL_NOTE_TOKENS);
+
 /** Keeps the newest turns that fit within a share of the budget; long turns are shortened. */
 export function trimHistory(history: readonly HistoryTurn[], maxTokens: number): HistoryTurn[] {
   const out: HistoryTurn[] = [];
@@ -50,7 +55,8 @@ export function trimHistory(history: readonly HistoryTurn[], maxTokens: number):
 export function packContext(input: PackInput): Packed {
   const budget = input.budget ?? DEFAULT_BUDGET;
   const question = input.question.trim().slice(0, MAX_QUESTION_CHARS);
-  let used = PROMPT_OVERHEAD_TOKENS + RETRIEVAL_NOTE_TOKENS + estimateTokens(question);
+  const task = input.task ?? "chat";
+  let used = promptOverheadTokens(task) + retrievalNoteTokens(task) + estimateTokens(question);
   const history = trimHistory(input.history ?? [], Math.floor(budget.maxInputTokens * HISTORY_SHARE));
   for (const h of history) used += estimateTokens(h.text) + 4;
 
@@ -65,7 +71,7 @@ export function packContext(input: PackInput): Packed {
   }
   const omitted = input.ranked.length - passages.length;
   return {
-    body: { question, scope: input.scope, history, passages, omitted, task: input.task ?? "chat" },
+    body: { question, scope: input.scope, history, passages, omitted, task },
     estimatedInputTokens: used,
     included: passages.length,
     omitted,

@@ -46,11 +46,23 @@ export function retrievalNoteText(n: RetrievalNote | undefined): string {
   if (n.noResearchMatched) lines.push("No source, evidence or PDF passage matched this question.");
   if (n.omitted && n.omitted > 0) lines.push(`${n.omitted} more matching passage${n.omitted === 1 ? " was" : "s were"} not included.`);
   if (n.pdfsWithoutText && n.pdfsWithoutText > 0) lines.push(`${n.pdfsWithoutText} PDF${n.pdfsWithoutText === 1 ? "" : "s"} of this project had no extractable text.`);
+  if (n.sourcesWithoutText && n.sourcesWithoutText > 0) {
+    const of = n.sourcesSelected && n.sourcesSelected >= n.sourcesWithoutText ? `${n.sourcesWithoutText} of the ${n.sourcesSelected} selected sources` : `${n.sourcesWithoutText} selected source${n.sourcesWithoutText === 1 ? "" : "s"}`;
+    lines.push(`${of} contributed no passage.`);
+  }
+  if (n.sourcesOmittedForBudget && n.sourcesOmittedForBudget > 0) lines.push(`${n.sourcesOmittedForBudget} selected source${n.sourcesOmittedForBudget === 1 ? " did" : "s did"} not fit in the passage budget and ${n.sourcesOmittedForBudget === 1 ? "was" : "were"} left out.`);
   return lines.join(" ");
 }
 
 /** Tokens reserved for the retrieval note when the browser packs the request (the longest note is about this long). */
 export const RETRIEVAL_NOTE_RESERVE_CHARS = 200;
+/** The synthesis note may carry two more sentences (M4-D plan 5.3, C12); chat keeps the reserve above, unchanged. */
+export const SYNTHESIS_NOTE_RESERVE_CHARS = 400;
+/**
+ * Upper bound for the synthesis system prompt, in estimated tokens (plan S-AC5). The prompt text itself arrives in S2, which
+ * must assert that it stays within this reserve; until then the reserve is what selection budgets against.
+ */
+export const SYNTHESIS_PROMPT_RESERVE_TOKENS = 800;
 
 /** The user message: passages first, then the retrieval note, the conversation so far, then the question. */
 export function formatUserMessage(entries: readonly Entry[], history: readonly { role: string; text: string }[], question: string, note?: RetrievalNote): string {

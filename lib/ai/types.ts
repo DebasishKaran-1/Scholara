@@ -77,6 +77,12 @@ export interface RetrievalNote {
   omitted?: number;
   /** Project PDFs without extractable text. */
   pdfsWithoutText?: number;
+  /** Synthesis only (M4-D): how many sources the user selected. Used as the denominator of the sentences below. */
+  sourcesSelected?: number;
+  /** Synthesis only: selected sources with no usable passage (no text, or only the user's own words). */
+  sourcesWithoutText?: number;
+  /** Synthesis only: selected sources that had usable passages, none of which fit the input budget. */
+  sourcesOmittedForBudget?: number;
 }
 
 /** A passage as numbered by the server for one request. */

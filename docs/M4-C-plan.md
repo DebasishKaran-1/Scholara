@@ -990,9 +990,9 @@ No migration, no schema bump (if C-D9 is confirmed), no storage-key change, no n
 
 ## Implementation record (C0–C6)
 
-**Status:** implemented, uncommitted. C-D1 to C-D12 as recommended; **C-D9 approved: schema version 1**, `quote` ≤ 500, new optional `passage` ≤ 1,200 on the first citation of each marker.
+**Status:** implemented and committed (d7063e0). C-D1 to C-D12 as recommended; **C-D9 approved: schema version 1**, `quote` ≤ 500, new optional `passage` ≤ 1,200 on the first citation of each marker.
 
-**Verification:** Vitest offline (no key, outbound network blocked) 764/764 in 35 files (662 before M4-C); tsc clean; ESLint 0 errors; `npm run build` ok; browser matrix Chrome 1,243 and WebKit 1,242 checks, 0 failures (baselines 1,221 / 1,220 preserved, plus 22 each from `e2e19-ai-grounding`). Firefox cannot launch on this machine.
+**Verification:** Vitest offline (no key, outbound network blocked) 787/787 in 37 files (662 before M4-C); tsc clean; ESLint 0 errors; `npm run build` ok; browser matrix Chrome 1,254 and WebKit 1,253 checks, 0 failures (baselines 1,221 / 1,220 preserved, plus 33 each from `e2e19-ai-grounding`). Firefox cannot launch on this machine.
 
 **Deviations from the plan (all deliberate):**
 1. **Statement finalisation (8.3).** An uncited sentence can only be final at paragraph end or end of stream, because a later marker in the same paragraph absorbs it into a group (5.1.1). The plan implied earlier finalisation.

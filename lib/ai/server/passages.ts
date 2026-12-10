@@ -1,6 +1,6 @@
 import "server-only";
 import { coherentClass } from "../grounding/class";
-import { formatUserMessage, SYSTEM_PROMPT } from "../prompt";
+import { formatUserMessage, promptFor } from "../prompt";
 import type { ContextPassage, HistoryTurn, Manifest, ManifestEntry, RetrievalNote } from "../types";
 
 /**
@@ -23,6 +23,7 @@ export interface PromptMessages {
   user: string;
 }
 
-export function buildPrompt(manifest: Manifest, history: readonly HistoryTurn[], question: string, note?: RetrievalNote): PromptMessages {
-  return { system: SYSTEM_PROMPT, user: formatUserMessage([...manifest.values()], history, question, note) };
+export function buildPrompt(manifest: Manifest, history: readonly HistoryTurn[], question: string, note?: RetrievalNote, task?: "chat" | "synthesis"): PromptMessages {
+  // A synthesis carries no conversation history (plan 10.1), whatever the caller passes.
+  return { system: promptFor(task).system, user: formatUserMessage([...manifest.values()], task === "synthesis" ? [] : history, question, note) };
 }

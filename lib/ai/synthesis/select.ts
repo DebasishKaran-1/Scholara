@@ -96,12 +96,9 @@ function orderWithinSource(items: readonly Candidate[], createdAt: ReadonlyMap<s
   let pool = unique;
   if (!focus?.trim() && hasCaptured) pool = unique.filter((c) => c.kind !== "pdf");
 
-  let ordered: Candidate[];
-  if (focus?.trim()) {
-    ordered = rankPassages(focus, pool).map((r) => r.item);
-  } else {
-    // Stable sort: class order, then newest evidence first, then collection order.
-    ordered = pool
+  // Stable sort: class order, then newest evidence first, then collection order.
+  const byDefault = (list: readonly Candidate[]) =>
+    list
       .map((c, i) => ({ c, i }))
       .sort((a, b) => {
         const d = rankOf(a.c.cls) - rankOf(b.c.cls);
@@ -111,6 +108,15 @@ function orderWithinSource(items: readonly Candidate[], createdAt: ReadonlyMap<s
         return tb - ta || a.i - b.i;
       })
       .map((x) => x.c);
+  let ordered: Candidate[];
+  if (focus?.trim()) {
+    // A focus ORDERS the passages of a source; it never removes one (the ranker drops non-matching passages, so those are
+    // appended in default order). A source with usable text therefore never ends up with none because of the focus.
+    const ranked = rankPassages(focus, pool).map((r) => r.item);
+    const rankedSet = new Set(ranked);
+    ordered = [...ranked, ...byDefault(pool.filter((c) => !rankedSet.has(c)))];
+  } else {
+    ordered = byDefault(pool);
   }
   const perFile = new Map<string, number>();
   const out: Candidate[] = [];

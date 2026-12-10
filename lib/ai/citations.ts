@@ -5,6 +5,7 @@ import { finishedLength, groupMarkers, segmentAnswer } from "./grounding/sentenc
 import { evidenceSourceState } from "../evidence";
 import { pdfRefState } from "../pdf-files";
 import type { Evidence, PdfFile, Source } from "../types";
+import { parseHeadingLine } from "./synthesis/sections";
 import type { AiEvent, FlagReason, Manifest, ManifestEntry, PassageRef } from "./types";
 
 /**
@@ -112,8 +113,59 @@ export interface CitationTracker {
   readonly cited: readonly ManifestEntry[];
 }
 
-export function createCitationTracker(manifest: Manifest): CitationTracker {
+export interface TrackerOptions {
+  /**
+   * Synthesis only (M4-D plan 6.3). Recognises section headings on COMPLETE lines: the heading line is removed from the
+   * answer text and replaced by a line break, and a `section` event is emitted. Off by default, so chat is unchanged.
+   */
+  sections?: boolean;
+}
+
+type LineItem = { type: "text"; text: string } | { type: "heading"; line: string };
+
+/**
+ * Splits streamed text into plain text and complete heading lines. Text is passed straight through; only a line that
+ * begins with "#" is held until its newline arrives, so streaming latency is unaffected for normal text. A heading line
+ * cut by the end of the stream is discarded.
+ */
+class HeadingFilter {
+  private held: string | null = null;
+  private lineStart = true;
+  push(chunk: string): LineItem[] {
+    const out: LineItem[] = [];
+    let text = "";
+    const flush = () => {
+      if (text) out.push({ type: "text", text });
+      text = "";
+    };
+    for (const ch of chunk) {
+      if (this.held !== null) {
+        if (ch === "\n") {
+          flush();
+          out.push({ type: "heading", line: this.held });
+          this.held = null;
+          this.lineStart = true;
+        } else this.held += ch;
+      } else if (this.lineStart && ch === "#") {
+        this.held = "#";
+        this.lineStart = false;
+      } else {
+        text += ch;
+        this.lineStart = ch === "\n";
+      }
+    }
+    flush();
+    return out;
+  }
+  /** Drops a partial heading line. */
+  end(): void {
+    this.held = null;
+  }
+}
+
+export function createCitationTracker(manifest: Manifest, options: TrackerOptions = {}): CitationTracker {
   const parser = new MarkerParser();
+  const headings = options.sections ? new HeadingFilter() : null;
   let text = "";
   let seq = 0;
   const cited: ManifestEntry[] = [];
@@ -160,6 +212,27 @@ export function createCitationTracker(manifest: Manifest): CitationTracker {
     return mergeText(ev);
   };
 
+  /** A recognised heading: becomes a line break in the text, a `section` event, and flags for any marker it contained. */
+  const heading = (line: string): AiEvent[] => {
+    const h = parseHeadingLine(line);
+    const ev: AiEvent[] = [];
+    if (text.length > 0) {
+      text += "\n";
+      ev.push({ type: "text", text: "\n" });
+    }
+    for (const raw of h.markers) ev.push(flag("malformed_marker", raw, text.length));
+    ev.push({ type: "section", seq: ++seq, id: h.id, title: h.title, at: text.length });
+    return ev;
+  };
+
+  /** Feeds text through the heading filter (when on) and the marker parser, in order. */
+  const feed = (chunk: string): AiEvent[] => {
+    if (!headings) return toEvents(parser.push(chunk));
+    const ev: AiEvent[] = [];
+    for (const item of headings.push(chunk)) ev.push(...(item.type === "text" ? toEvents(parser.push(item.text)) : heading(item.line)));
+    return mergeText(ev);
+  };
+
   /** Statements that are final: reference flags, then the statement with its checks (plan 8.3). */
   const statements = (final: boolean): AiEvent[] => {
     const ev: AiEvent[] = [];
@@ -187,13 +260,14 @@ export function createCitationTracker(manifest: Manifest): CitationTracker {
 
   return {
     push: (chunk) => {
-      const ev = toEvents(parser.push(chunk));
+      const ev = feed(chunk);
       ev.push(...sweep(false));
       ev.push(...statements(false));
       return ev;
     },
     end: (opts) => {
       const complete = opts?.complete !== false;
+      headings?.end();
       const ev = toEvents(parser.end());
       ev.push(...sweep(complete));
       ev.push(...statements(complete));

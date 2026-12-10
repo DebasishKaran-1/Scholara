@@ -102,6 +102,11 @@ describe("order, cap and fairness", () => {
     expect(r.body.passages.filter((p) => p.ref.sourceId === "S3").some((p) => p.kind === "pdf")).toBe(true);
     expect(r.body.passages.filter((p) => p.ref.sourceId === "S1").some((p) => p.kind === "pdf")).toBe(false);
   });
+  it("a focus orders passages but never removes a source's usable text", async () => {
+    const r = await ok(["S1", "S2", "S3"], { focus: "zzzzqqqq nothing matches this" });
+    for (const id of ["S1", "S2", "S3"]) expect(r.sources.find((s) => s.sourceId === id)!.included).toBeGreaterThan(0);
+    expect(r.counts.sourcesWithoutText).toBe(0);
+  });
   it("a focus ranks inside each source", async () => {
     const r = await ok(["S1", "S2"], { focus: "quote" });
     expect(r.body.question).toBe("quote");

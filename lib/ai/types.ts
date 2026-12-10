@@ -145,14 +145,23 @@ export interface ClaimCheck {
   marker?: string;
 }
 
+/**
+ * Synthesis sections (M4-D plan 6.3, decision D4): five fixed sections plus a visibly distinct `other` fallback for any
+ * heading the model invents. There is no theme id and no level (theme labels are not part of the first release).
+ */
+export type SectionId = "common" | "differences" | "single" | "gaps" | "interpretation" | "other";
+
 /** Events streamed by /api/ai/chat as newline-delimited JSON. */
 export type AiEvent =
-  | { type: "start"; requestId: string; model: string; passages: number; omitted: number; promptVersion?: number; pad?: string }
+  /** `task` is present for synthesis only; `promptVersion` is the version of that task's prompt (D14). */
+  | { type: "start"; requestId: string; model: string; passages: number; omitted: number; promptVersion?: number; task?: "synthesis"; pad?: string }
   | { type: "text"; text: string }
   /** `at` is the character offset in the answer text (markers removed) just after the cited claim. */
   | { type: "citation"; seq?: number; marker: string; /** start of the statement this citation belongs to (M4-C) */ from?: number; at: number; kind: PassageKind; ref: PassageRef; label: string }
   /** M4-C: a statement is final. `from`/`to` are offsets in the answer text (markers removed). */
   | { type: "statement"; seq?: number; from: number; to: number; cls: StatementClass; markers: string[]; sentences: number; mayStateFact?: boolean; checks?: ClaimCheck[] }
+  /** M4-D: a section heading was recognised on a complete line. `at` is the marker-free text offset where the section starts. Synthesis only. */
+  | { type: "section"; seq?: number; id: SectionId; title: string; at: number }
   | { type: "flag"; seq?: number; reason: FlagReason; raw: string; at: number }
   | { type: "warning"; code: "near_limit"; counter: LimitCounter; used: number; limit: number }
   | { type: "done"; finish: FinishReason; usage: UsageReport }

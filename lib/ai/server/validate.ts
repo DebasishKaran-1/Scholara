@@ -1,7 +1,7 @@
 import "server-only";
 import { type Budget, MAX_HISTORY_TURN_CHARS, MAX_HISTORY_TURNS, MAX_PASSAGES, MAX_QUESTION_CHARS, maxPromptChars } from "../budget";
 import { coherentClass } from "../grounding/class";
-import type { AiErrorCode, ChatRequestBody, ChatScope, ContextPassage, HistoryTurn, PassageKind, PassageRef, RetrievalNote } from "../types";
+import { type AiErrorCode, type ChatRequestBody, type ChatScope, type ContextPassage, EVIDENCE_KINDS, type HistoryTurn, type PassageKind, type PassageRef, type RetrievalNote } from "../types";
 
 /**
  * Validates the chat request body by hand, in the style of parseSource/parseEvidence: unknown fields are dropped, wrong
@@ -87,6 +87,14 @@ export function parseChatBody(raw: unknown, budget: Budget): Parsed {
   const retrieval = parseRetrieval(raw.retrieval);
   const omitted = Number.isInteger(raw.omitted) && (raw.omitted as number) >= 0 ? (raw.omitted as number) : 0;
   const task = raw.task === "synthesis" ? "synthesis" : "chat";
+
+  // A synthesis (plan 10.1): 2 to 8 distinct sources among its research passages, and no history. Advisory like every
+  // browser-asserted field: the server cannot see the library.
+  if (task === "synthesis") {
+    const sources = new Set(passages.filter((p) => EVIDENCE_KINDS.has(p.kind) && p.ref.sourceId !== undefined).map((p) => p.ref.sourceId));
+    if (sources.size < 2 || sources.size > 8) return bad("A synthesis needs passages from 2 to 8 sources.");
+    history.length = 0;
+  }
 
   // Hard size cap, independent of any token estimate.
   const chars = question.length + passages.reduce((s, p) => s + p.text.length + p.label.length, 0) + history.reduce((s, h) => s + h.text.length, 0);

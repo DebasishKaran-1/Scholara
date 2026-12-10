@@ -67,6 +67,9 @@ export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPa
         : {};
       return { ...s, mismatch: s.mismatch || !trusted, citations: [...s.citations, { marker: e.marker, kind: e.kind, ref: { ...e.ref }, label: e.label, at: e.at, quote: trusted ? p.quote : "", ...(e.from !== undefined ? { from: e.from } : {}), ...extra }] };
     }
+    case "section":
+      // Stored and shown from S3 (M4-D plan 14); until then a section event changes nothing, so the stream stays valid.
+      return s;
     case "flag":
       return { ...s, flags: [...s.flags, { reason: e.reason, raw: e.raw, at: e.at }] };
     case "warning":

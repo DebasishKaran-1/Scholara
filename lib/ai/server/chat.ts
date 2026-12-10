@@ -2,7 +2,7 @@ import "server-only";
 import { estimateTokens } from "../budget";
 import { createCitationTracker } from "../citations";
 import { encodeEvent, encodeStart } from "../events";
-import { PROMPT_VERSION } from "../prompt";
+import { promptFor } from "../prompt";
 import type { AiErrorBody, AiErrorCode, AiEvent, FinishReason, LimitCounter, UsageReport } from "../types";
 import { checkAccess } from "./access";
 import type { AiServerConfig } from "./config";
@@ -134,10 +134,10 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const body = parsed.body;
 
   const manifest = buildManifest(body.passages);
-  const prompt = buildPrompt(manifest, body.history, body.question, body.retrieval);
+  const prompt = buildPrompt(manifest, body.history, body.question, body.retrieval, body.task);
   const estimatedInput = estimateTokens(prompt.system) + estimateTokens(prompt.user);
   const model = body.task === "synthesis" ? config.synthesisModel : config.chatModel;
-  Object.assign(entry, { model, passages: manifest.size, omitted: body.omitted ?? 0, historyTurns: body.history.length });
+  Object.assign(entry, { model, passages: manifest.size, omitted: body.omitted ?? 0, historyTurns: body.task === "synthesis" ? 0 : body.history.length });
   if (estimatedInput > config.budget.maxInputTokens * 1.1) {
     return fail(413, "too_large", "Too much context for one request on Groq's free tier. Ask a narrower question.");
   }
@@ -201,7 +201,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
     return fail(403, "non_free_plan", NON_FREE_PLAN_MESSAGE);
   }
 
-  const tracker = createCitationTracker(manifest);
+  const tracker = createCitationTracker(manifest, body.task === "synthesis" ? { sections: true } : undefined);
   const events = upstream.events;
   const encoder = new TextEncoder();
   let closed = false;
@@ -223,7 +223,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
           send(e);
         }
       };
-      send({ type: "start", requestId, model, passages: manifest.size, omitted: body.omitted ?? 0, promptVersion: PROMPT_VERSION });
+      send({ type: "start", requestId, model, passages: manifest.size, omitted: body.omitted ?? 0, promptVersion: promptFor(body.task).version, ...(body.task === "synthesis" ? { task: "synthesis" as const } : {}) });
       for (const w of limiter.warnings()) send({ type: "warning", code: "near_limit", ...w });
       let finishSeen: "stop" | "length" | null = null;
       try {

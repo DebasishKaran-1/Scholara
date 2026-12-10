@@ -1,5 +1,7 @@
 import "server-only";
 import { estimateTokens } from "../budget";
+import { SYNTHESIS_SYSTEM_PROMPT } from "../prompt";
+import { SECTION_HEADINGS } from "../synthesis/sections";
 import { type AiProvider, ProviderError, type ProviderEvent, type ProviderRequest, type ProviderStream } from "./provider";
 
 /**
@@ -40,6 +42,20 @@ import { type AiProvider, ProviderError, type ProviderEvent, type ProviderReques
  *   missing_marker "A [P1]. B. C [P2]." (the ambiguous boundary of plan 5.1.1)
  *   closers        sentences ending in closing quotation marks, ) and ] followed by markers (plan 5.1.2)
  *   segmentation_negatives decimals, abbreviations, initials, an ellipsis and quoted punctuation inside cited sentences
+ *
+ * Synthesis scenarios (M4-D plan 10.4). A request whose system prompt is the synthesis prompt gets a sectioned answer, with no
+ * scenario header too ("synth_basic"). Every scenario is built from the real [Pn] headings and labels in the prompt:
+ *   synth_basic                  one sentence per section, citing two sources in Common findings
+ *   synth_conflict               two positions under Differences and conflicts, each with its own marker
+ *   synth_common_one_source      a Common findings sentence whose markers all come from ONE source
+ *   synth_single_many_sources    a "Reported by one source only" sentence citing two sources
+ *   synth_interp_untagged        a sentence under Interpretation (AI) with no [AI]
+ *   synth_interp_in_findings     an [AI] sentence under Common findings
+ *   synth_unknown_heading        a section heading outside the five (becomes "other")
+ *   synth_no_headings            a plain answer with no headings
+ *   synth_cutoff_mid_heading     the stream ends in the middle of a heading line (no finish)
+ *   synth_uncovered_source       cites only the first source
+ *   synth_long_all_sections      all five sections, several sentences each, plus an unknown heading
  */
 
 export type MockScenario =
@@ -71,7 +87,18 @@ export type MockScenario =
   | "cutoff_in_quote"
   | "missing_marker"
   | "closers"
-  | "segmentation_negatives";
+  | "segmentation_negatives"
+  | "synth_basic"
+  | "synth_conflict"
+  | "synth_common_one_source"
+  | "synth_single_many_sources"
+  | "synth_interp_untagged"
+  | "synth_interp_in_findings"
+  | "synth_unknown_heading"
+  | "synth_no_headings"
+  | "synth_cutoff_mid_heading"
+  | "synth_uncovered_source"
+  | "synth_long_all_sections";
 
 export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "default",
@@ -103,6 +130,17 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "missing_marker",
   "closers",
   "segmentation_negatives",
+  "synth_basic",
+  "synth_conflict",
+  "synth_common_one_source",
+  "synth_single_many_sources",
+  "synth_interp_untagged",
+  "synth_interp_in_findings",
+  "synth_unknown_heading",
+  "synth_no_headings",
+  "synth_cutoff_mid_heading",
+  "synth_uncovered_source",
+  "synth_long_all_sections",
 ];
 
 export const isMockScenario = (v: unknown): v is MockScenario => typeof v === "string" && (MOCK_SCENARIOS as readonly string[]).includes(v);
@@ -161,8 +199,65 @@ function promptPassages(user: string): PromptPassage[] {
 const firstWords = (t: string, n: number) => t.replace(/\s+/g, " ").trim().split(" ").slice(0, n).join(" ");
 const firstNumber = (t: string) => /\d[\d,]*(?:\.\d+)?%?/.exec(t)?.[0];
 
+/** The source a passage belongs to, from its label ("Lovelace (2020), PDF page 4" → "Lovelace (2020)"). */
+function sourceOf(label: string): string {
+  return label.replace(/^Your note on /, "").replace(/,\s*(?:PDF page|pp?\.)\s.*$/, "").trim();
+}
+
+/** The sentence-ending text of a passage, short enough to read. */
+const gist = (t: string) => firstWords(t, 8).replace(/["\[\]#]/g, "");
+
+/**
+ * A sectioned answer built from the passages in the prompt (plan 10.4). Passages are grouped by the source named in their
+ * heading line, so the cited markers really do come from one source or from several.
+ */
+function synthesisAnswer(user: string, scenario: MockScenario): string {
+  const block = user.split(/\n\n---\n\n/)[0] ?? "";
+  const rows = [...block.matchAll(/^\[(P\d+)\] \(([^)]*)\) ([^\n]*)\n([^\n]*)/gm)].map((m) => ({ marker: m[1], cls: m[2], source: sourceOf(m[3]), text: m[4] }));
+  const sources = [...new Set(rows.map((r) => r.source))];
+  const first = (src: string) => rows.find((r) => r.source === src);
+  const a = first(sources[0]);
+  const b = first(sources[1] ?? sources[0]);
+  if (!a || !b) return "The passages sent do not contain enough information for a synthesis.";
+  const sameAsA = rows.filter((r) => r.source === a.source);
+  const a2 = sameAsA[1] ?? a;
+  const H = SECTION_HEADINGS;
+  const common = `Both sources point the same way: ${gist(a.text)} [${a.marker}][${b.marker}].`;
+  const single = `One source reports ${gist(a2.text)} [${a2.marker}].`;
+  const gaps = "The passages sent do not say how large the effect is.";
+  const interp = "Taken together this may suggest a wider pattern [AI].";
+  switch (scenario) {
+    case "synth_conflict":
+      return `## ${H.differences}\nOne source reports ${gist(a.text)} [${a.marker}]. Another source reports ${gist(b.text)} [${b.marker}].\n## ${H.gaps}\n${gaps}\n`;
+    case "synth_common_one_source":
+      return `## ${H.common}\nThe source reports ${gist(a.text)} [${a.marker}][${a2.marker}].\n`;
+    case "synth_single_many_sources":
+      return `## ${H.single}\nThe sources report ${gist(a.text)} [${a.marker}][${b.marker}].\n`;
+    case "synth_interp_untagged":
+      return `## ${H.common}\n${common}\n## ${H.interpretation}\nThis points to a wider pattern.\n`;
+    case "synth_interp_in_findings":
+      return `## ${H.common}\n${common} This is probably general [AI].\n`;
+    case "synth_unknown_heading":
+      return `## ${H.common}\n${common}\n## Methodology notes\nThe sources use different methods [${a.marker}].\n`;
+    case "synth_no_headings":
+      return `The first source reports ${gist(a.text)} [${a.marker}]. The second source reports ${gist(b.text)} [${b.marker}].`;
+    case "synth_cutoff_mid_heading":
+      return `## ${H.common}\n${common}\n## Differences and confl`;
+    case "synth_uncovered_source":
+      return `## ${H.single}\n${single}\n## ${H.gaps}\n${gaps}\n`;
+    case "synth_long_all_sections": {
+      const many = rows.slice(0, 6).map((r, i) => `Point ${i + 1} is reported in the research [${r.marker}].`).join(" ");
+      return `## ${H.common}\n${common} ${many}\n## ${H.differences}\nOne source reports ${gist(a.text)} [${a.marker}]. Another reports ${gist(b.text)} [${b.marker}].\n## ${H.single}\n${single}\n## ${H.gaps}\n${gaps}\n## ${H.interpretation}\n${interp} It could also be a coincidence [AI].\n## Further reading\nThe sources differ in scope [${b.marker}].\n`;
+    }
+    default:
+      return `## ${H.common}\n${common}\n## ${H.single}\n${single}\n## ${H.gaps}\n${gaps}\n## ${H.interpretation}\n${interp}\n`;
+  }
+}
+
 /** The answer the mock gives: cites up to two passages found in the prompt. */
-export function mockAnswer(user: string, scenario: MockScenario): string {
+export function mockAnswer(user: string, scenario: MockScenario, system?: string): string {
+  if (scenario.startsWith("synth_")) return synthesisAnswer(user, scenario);
+  if (system === SYNTHESIS_SYSTEM_PROMPT) return synthesisAnswer(user, "synth_basic");
   const ps = promptPassages(user);
   const markers = [...new Set([...user.matchAll(/^\[(P\d+)\]/gm)].map((m) => m[1]))].slice(0, 2);
   const [p1, p2] = ps;
@@ -243,7 +338,7 @@ export function createMockProvider(opts: MockOptions = {}): AiProvider {
       if (scenario === "capacity") throw new ProviderError("capacity", "Capacity reached.", { status: 498, headers });
       if (scenario === "server_error") throw new ProviderError("server", "Server error.", { status: 500, headers });
 
-      const answer = mockAnswer(req.user, scenario);
+      const answer = mockAnswer(req.user, scenario, req.system);
       const pieces = scenario === "slow" ? answer.split(/(?<= )/) : answer.match(/[\s\S]{1,17}/g) ?? [];
       const delay = opts.delayMs ?? (scenario === "slow" ? 60 : 0);
       async function* events(): AsyncGenerator<ProviderEvent> {
@@ -257,7 +352,7 @@ export function createMockProvider(opts: MockOptions = {}): AiProvider {
           sent += pieces[i];
           yield { type: "text", text: pieces[i] };
         }
-        if (scenario === "cutoff_in_quote") return; // the stream ends inside an open quotation, with no finish
+        if (scenario === "cutoff_in_quote" || scenario === "synth_cutoff_mid_heading") return; // the stream ends inside an open quotation or a heading line, with no finish
         if (scenario !== "no_usage") yield { type: "usage", inputTokens: estimateTokens(req.system + req.user), outputTokens: estimateTokens(sent) };
         yield { type: "finish", reason: scenario === "length" ? "length" : "stop" };
       }

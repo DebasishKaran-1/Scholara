@@ -34,7 +34,7 @@ describe("manifest and prompt", () => {
     expect(manifest.get("P2")!.ref).toEqual(passages[1].ref);
     expect(manifest.get("P2")!.ref).not.toBe(passages[1].ref);
     const p = buildPrompt(manifest, [], "Why?");
-    expect(p.user).toContain("[P1] (PDF) Vaswani (2017), PDF page 4");
+    expect(p.user).toContain("[P1] (PDF text) Vaswani (2017), PDF page 4"); // M4-C: the heading names the passage class
     expect(p.system).toContain("[P3]");
   });
 });
@@ -100,7 +100,7 @@ describe("A8 citation tests", () => {
   it("T6: streamed citation events arrive in order, attached to the preceding text; a cut-off stream keeps only validated ones", () => {
     const chunks = ["First claim", " [P", "1]. Second", " claim [P2", "]. Third [P"];
     const { events } = run(chunks);
-    const order = events.filter((e) => e.type !== "text").map((e) => (e.type === "citation" ? e.marker : e.type));
+    const order = events.filter((e) => e.type === "citation").map((e) => (e as { marker: string }).marker); // M4-C: statement events are also streamed; this checks the citations
     expect(order).toEqual(["P1", "P2"]);
     const c = citations(events);
     const text = events.filter((e) => e.type === "text").map((e) => (e as { text: string }).text).join("");
@@ -114,7 +114,7 @@ describe("A8 citation tests", () => {
     const { events } = run(["The moon is made of cheese [P1]."]);
     const c = citations(events)[0];
     expect(c.marker).toBe("P1");
-    expect(Object.keys(c).sort()).toEqual(["at", "kind", "label", "marker", "ref", "type"]);
+    expect(Object.keys(c).sort()).toEqual(["at", "from", "kind", "label", "marker", "ref", "seq", "type"]); // M4-C adds seq and from; still no class, no support flag
     expect(JSON.stringify(events)).not.toMatch(/support|verified/i);
   });
 
@@ -130,7 +130,7 @@ describe("A8 citation tests", () => {
     const t = createCitationTracker(other);
     const ev = [...t.push("From before [P5] and [P2]."), ...t.end()];
     expect(citations(ev).map((c) => c.marker)).toEqual(["P2"]);
-    expect(flags(ev)).toEqual([{ type: "flag", reason: "unknown_marker", raw: "[P5]", at: 12 }]);
+    expect(flags(ev)).toEqual([{ type: "flag", seq: 1, reason: "unknown_marker", raw: "[P5]", at: 12 }]);
   });
 
   it("T10: invented author-year references are flagged as unverified", () => {

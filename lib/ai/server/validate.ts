@@ -1,6 +1,7 @@
 import "server-only";
 import { type Budget, MAX_HISTORY_TURN_CHARS, MAX_HISTORY_TURNS, MAX_PASSAGES, MAX_QUESTION_CHARS, maxPromptChars } from "../budget";
-import type { AiErrorCode, ChatRequestBody, ChatScope, ContextPassage, HistoryTurn, PassageKind, PassageRef } from "../types";
+import { coherentClass } from "../grounding/class";
+import type { AiErrorCode, ChatRequestBody, ChatScope, ContextPassage, HistoryTurn, PassageKind, PassageRef, RetrievalNote } from "../types";
 
 /**
  * Validates the chat request body by hand, in the style of parseSource/parseEvidence: unknown fields are dropped, wrong
@@ -33,6 +34,20 @@ function ref(v: unknown): PassageRef | null {
   return out;
 }
 
+const count = (v: unknown): number | undefined => (Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100000 ? (v as number) : undefined);
+
+/** The retrieval note is counts and one flag only; anything else is dropped, so it can never carry research text. */
+function parseRetrieval(v: unknown): RetrievalNote | undefined {
+  if (!isObj(v)) return undefined;
+  const out: RetrievalNote = {};
+  if (v.noResearchMatched === true) out.noResearchMatched = true;
+  const omitted = count(v.omitted);
+  if (omitted) out.omitted = omitted;
+  const pdfs = count(v.pdfsWithoutText);
+  if (pdfs) out.pdfsWithoutText = pdfs;
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function parseChatBody(raw: unknown, budget: Budget): Parsed {
   if (!isObj(raw)) return bad("The request body must be a JSON object.");
   const question = typeof raw.question === "string" ? raw.question.trim() : "";
@@ -50,7 +65,8 @@ export function parseChatBody(raw: unknown, budget: Budget): Parsed {
     if (!r) return bad("A passage reference is malformed.");
     const text = p.text.trim();
     if (!text) continue;
-    passages.push({ kind: p.kind as PassageKind, label: p.label.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL), text, ref: r });
+    // The class is advisory (plan 4.4): accepted only when coherent with the kind, otherwise the weakest class for that kind.
+    passages.push({ kind: p.kind as PassageKind, cls: coherentClass(p.kind as PassageKind, p.cls), label: p.label.replace(/\s+/g, " ").trim().slice(0, MAX_LABEL), text, ref: r });
   }
 
   const history: HistoryTurn[] = [];
@@ -62,6 +78,7 @@ export function parseChatBody(raw: unknown, budget: Budget): Parsed {
     }
   }
 
+  const retrieval = parseRetrieval(raw.retrieval);
   const omitted = Number.isInteger(raw.omitted) && (raw.omitted as number) >= 0 ? (raw.omitted as number) : 0;
   const task = raw.task === "synthesis" ? "synthesis" : "chat";
 
@@ -69,5 +86,5 @@ export function parseChatBody(raw: unknown, budget: Budget): Parsed {
   const chars = question.length + passages.reduce((s, p) => s + p.text.length + p.label.length, 0) + history.reduce((s, h) => s + h.text.length, 0);
   if (chars > maxPromptChars(budget)) return { ok: false, status: 413, code: "too_large", message: "Too much context for one request. Ask a narrower question." };
 
-  return { ok: true, body: { question, scope, history, passages, omitted, task } };
+  return { ok: true, body: { question, scope, history, passages, omitted, ...(retrieval ? { retrieval } : {}), task } };
 }

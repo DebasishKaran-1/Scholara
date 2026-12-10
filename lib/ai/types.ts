@@ -21,9 +21,27 @@ export interface PassageRef {
   documentId?: string;
 }
 
+/**
+ * What a passage IS (M4-C, plan 5.3). Refines `kind`; derived by the browser from Scholara's own records and coherence-checked by
+ * the server (a class can only downgrade, never upgrade). User-authored classes are never "what the source says".
+ */
+export type PassageClass =
+  | "source_quotation"
+  | "captured_finding"
+  | "captured_statistic"
+  | "user_paraphrase"
+  | "user_note"
+  | "pdf_text"
+  | "source_details"
+  | "user_draft"
+  | "user_selection"
+  | "evidence_unclassified";
+
 /** One unit of context, as the browser sends it. The server numbers them [P1], [P2], ... in this order. */
 export interface ContextPassage {
   kind: PassageKind;
+  /** Advisory: the server accepts it only when coherent with `kind`; the browser re-derives it from the live record for display. */
+  cls?: PassageClass;
   /** Short label shown to the model, e.g. "Vaswani et al. (2017), PDF page 4". Never cited. */
   label: string;
   text: string;
@@ -46,7 +64,19 @@ export interface ChatRequestBody {
   passages: ContextPassage[];
   /** Items the browser left out to stay within budget. Reported back unchanged. */
   omitted?: number;
+  /** Counts only (never research content): lets the model say what the sent passages do not cover (plan 7.1). */
+  retrieval?: RetrievalNote;
   task?: "chat" | "synthesis";
+}
+
+/** What the retrieval could not offer. Counts and one flag only; rendered to fixed sentences by `retrievalNoteText`. */
+export interface RetrievalNote {
+  /** No source, evidence or PDF passage matched (only the user's own writing, or nothing). */
+  noResearchMatched?: boolean;
+  /** Matching passages left out for budget. */
+  omitted?: number;
+  /** Project PDFs without extractable text. */
+  pdfsWithoutText?: number;
 }
 
 /** A passage as numbered by the server for one request. */
@@ -54,6 +84,8 @@ export interface ManifestEntry {
   /** "P1", "P2", ... unique within one request only. */
   marker: string;
   kind: PassageKind;
+  /** Always set on the server: the coherent class for `kind` (defaulted to the weakest). */
+  cls?: PassageClass;
   label: string;
   text: string;
   ref: PassageRef;
@@ -90,13 +122,32 @@ export type LimitCounter = "requests_per_minute" | "requests_per_day" | "tokens_
 
 export type FlagReason = "unknown_marker" | "malformed_marker" | "free_text_reference" | "free_text_page";
 
+/**
+ * Statement classes (M4-C, plan 5.2): exactly one per statement. The "may state a fact" heuristic is an independent flag
+ * (`mayStateFact`), never a class. An uncited statement is NOT classed as interpretation.
+ */
+export type StatementClass = "cited" | "cited_group" | "interpretation" | "uncited";
+
+/** The complete set of check results (plan 6.4). Neutral facts about the SENT text; none says a claim is correct. */
+export type CheckCode = "quote_in_cited" | "quote_in_other" | "quote_not_found" | "figure_in_cited" | "figure_not_found";
+
+export interface ClaimCheck {
+  code: CheckCode;
+  /** The quoted words or the number, as written in the answer. */
+  text: string;
+  /** For quotations found in a sent passage: its marker. */
+  marker?: string;
+}
+
 /** Events streamed by /api/ai/chat as newline-delimited JSON. */
 export type AiEvent =
-  | { type: "start"; requestId: string; model: string; passages: number; omitted: number; pad?: string }
+  | { type: "start"; requestId: string; model: string; passages: number; omitted: number; promptVersion?: number; pad?: string }
   | { type: "text"; text: string }
   /** `at` is the character offset in the answer text (markers removed) just after the cited claim. */
-  | { type: "citation"; marker: string; at: number; kind: PassageKind; ref: PassageRef; label: string }
-  | { type: "flag"; reason: FlagReason; raw: string; at: number }
+  | { type: "citation"; seq?: number; marker: string; /** start of the statement this citation belongs to (M4-C) */ from?: number; at: number; kind: PassageKind; ref: PassageRef; label: string }
+  /** M4-C: a statement is final. `from`/`to` are offsets in the answer text (markers removed). */
+  | { type: "statement"; seq?: number; from: number; to: number; cls: StatementClass; markers: string[]; sentences: number; mayStateFact?: boolean; checks?: ClaimCheck[] }
+  | { type: "flag"; seq?: number; reason: FlagReason; raw: string; at: number }
   | { type: "warning"; code: "near_limit"; counter: LimitCounter; used: number; limit: number }
   | { type: "done"; finish: FinishReason; usage: UsageReport }
   | { type: "error"; code: AiErrorCode; message: string; retryAfter?: number; counter?: LimitCounter };

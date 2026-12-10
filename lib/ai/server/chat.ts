@@ -2,6 +2,7 @@ import "server-only";
 import { estimateTokens } from "../budget";
 import { createCitationTracker } from "../citations";
 import { encodeEvent, encodeStart } from "../events";
+import { PROMPT_VERSION } from "../prompt";
 import type { AiErrorBody, AiErrorCode, AiEvent, FinishReason, LimitCounter, UsageReport } from "../types";
 import { checkAccess } from "./access";
 import type { AiServerConfig } from "./config";
@@ -133,7 +134,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
   const body = parsed.body;
 
   const manifest = buildManifest(body.passages);
-  const prompt = buildPrompt(manifest, body.history, body.question);
+  const prompt = buildPrompt(manifest, body.history, body.question, body.retrieval);
   const estimatedInput = estimateTokens(prompt.system) + estimateTokens(prompt.user);
   const model = body.task === "synthesis" ? config.synthesisModel : config.chatModel;
   Object.assign(entry, { model, passages: manifest.size, omitted: body.omitted ?? 0, historyTurns: body.history.length });
@@ -222,7 +223,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
           send(e);
         }
       };
-      send({ type: "start", requestId, model, passages: manifest.size, omitted: body.omitted ?? 0 });
+      send({ type: "start", requestId, model, passages: manifest.size, omitted: body.omitted ?? 0, promptVersion: PROMPT_VERSION });
       for (const w of limiter.warnings()) send({ type: "warning", code: "near_limit", ...w });
       let finishSeen: "stop" | "length" | null = null;
       try {
@@ -231,7 +232,8 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
           else if (ev.type === "usage") usage = { input: ev.inputTokens, output: ev.outputTokens };
           else if (ev.type === "finish") finishSeen = ev.reason;
         }
-        count(tracker.end());
+        // Only a finished answer ("stop") gets a statement for its last sentence; a cut or length-limited one does not (plan 8.4).
+        count(tracker.end({ complete: finishSeen === "stop" }));
         if (finishSeen) finish = finishSeen;
         else {
           finish = "error";
@@ -240,7 +242,7 @@ export async function handleChat(req: Request, deps: ChatDeps): Promise<Response
         }
       } catch (e) {
         const err = e instanceof ProviderError ? e : new ProviderError("server", "Stream failed.");
-        count(tracker.end());
+        count(tracker.end({ complete: false }));
         if (err.kind === "aborted" || abort.signal.aborted) finish = "aborted";
         else {
           finish = "error";

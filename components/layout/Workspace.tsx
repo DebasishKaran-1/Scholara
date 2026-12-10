@@ -78,6 +78,8 @@ export default function Workspace() {
   const sourceMap = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   const lookup = useCallback((id: string) => sourceMap.get(id), [sourceMap]);
   const [tab, setTab] = useState<RightPanelTab>("outline");
+  /** The Evidence or Sources tab was opened from an AI answer: offer a way back to the chat (M4-C). Cleared by any tab change. */
+  const [returnToChat, setReturnToChat] = useState(false);
   const bucket = useSyncExternalStore(subscribeResize, viewportBucket, () => 2);
   // null = follow the viewport default; boolean = the user chose explicitly.
   const [leftOverride, setLeftCollapsed] = useState<boolean | null>(null);
@@ -716,8 +718,15 @@ export default function Workspace() {
       openPdf: (fileId, page, quote) => {
         if (pdfLib.files.some((f) => f.id === fileId)) openPdf(fileId, page, quote?.replace(/…$/, ""));
       },
-      openEvidence: openEvidenceFromSearch,
-      openSource: (id, state) => (state === "active" ? showSource(id) : openSourceFromSearch(id, "deleted")),
+      openEvidence: (id) => {
+        openEvidenceFromSearch(id);
+        setReturnToChat(true);
+      },
+      openSource: (id, state) => {
+        if (state === "active") showSource(id);
+        else openSourceFromSearch(id, "deleted");
+        setReturnToChat(true);
+      },
       findInDocument,
     },
   };
@@ -808,7 +817,15 @@ export default function Workspace() {
       >
         <RightPanel
           tab={tab}
-          onTabChange={setTab}
+          onTabChange={(t) => {
+            setReturnToChat(false);
+            setTab(t);
+          }}
+          returnToChat={returnToChat}
+          onBackToChat={() => {
+            setReturnToChat(false);
+            setTab("chat");
+          }}
           outline={outline}
           activeOutlineId={activeOutlineId}
           onOutlineSelect={goToOutlineItem}

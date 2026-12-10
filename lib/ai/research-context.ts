@@ -3,12 +3,14 @@ import { findDocument } from "../documents";
 import type { Project, SourceId } from "../types";
 import { type Budget, CHARS_PER_TOKEN, DEFAULT_BUDGET, ESTIMATE_MARGIN, estimateTokens } from "./budget";
 import { packContext } from "./context";
-import { type ContextReport, type ContextSkipped, quoteSnapshot, type StoredPassage } from "./conversation";
+import { type ContextReport, type ContextSkipped, clampTitle, PASSAGE_SNAPSHOT_CHARS, quoteSnapshot, type StoredPassage } from "./conversation";
+import { fingerprint } from "./grounding/fingerprint";
+import { PROMPT_VERSION } from "./prompt";
 import { documentParagraphs } from "./document-text";
 import { formatPassage } from "./prompt";
 import { type Candidate, collectCandidates, type ResearchSnapshot, splitPassage } from "./retrieval/collect";
 import { rankPassages, type Ranked } from "./retrieval/rank";
-import { type ChatRequestBody, type ChatScope, type HistoryTurn, isEvidenceKind } from "./types";
+import { type ChatRequestBody, type ChatScope, type HistoryTurn, isEvidenceKind, type RetrievalNote } from "./types";
 
 /**
  * Builds the research context for one question (M4-B, docs/M4-B-plan.md §3–§4). Pure apart from reading PDF text
@@ -134,7 +136,7 @@ export function shortenText(text: string, maxChars: number): { text: string; sho
 
 /* ---------- 2. anchors ---------- */
 
-const passageCost = (c: Pick<Candidate, "kind" | "label" | "text">, n: number) => estimateTokens(formatPassage({ marker: `P${n}`, kind: c.kind, label: c.label, text: c.text })) + 2;
+const passageCost = (c: Pick<Candidate, "kind" | "cls" | "label" | "text">, n: number) => estimateTokens(formatPassage({ marker: `P${n}`, kind: c.kind, cls: c.cls, label: c.label, text: c.text })) + 2;
 
 /** The active document's outline and the first paragraph under each heading, in order, within `maxTokens`. */
 export function anchorPassages(snap: ResearchSnapshot, maxTokens: number): Candidate[] {
@@ -155,7 +157,7 @@ export function anchorPassages(snap: ResearchSnapshot, maxTokens: number): Candi
   const headings = paragraphs.filter((p) => p.isHeading).map((p) => p.text);
   if (headings.length > 0) {
     const outline = shortenText(`Headings: ${headings.join(" · ")}`, charsFor(maxTokens / 3)).text;
-    add({ kind: "draft", label: `Your draft “${d.title}”, outline`, text: outline, ref: { documentId: d.id }, pinned: true });
+    add({ kind: "draft", cls: "user_draft", label: `Your draft “${d.title}”, outline`, text: outline, ref: { documentId: d.id }, pinned: true });
   }
   const seen = new Set<string>();
   for (const p of paragraphs) {
@@ -165,7 +167,7 @@ export function anchorPassages(snap: ResearchSnapshot, maxTokens: number): Candi
     seen.add(key);
     const text = splitPassage(p.text)[0];
     if (!text) continue;
-    if (!add({ kind: "draft", label: `Your draft “${d.title}”${p.heading ? `, ${p.heading}` : ""}`, text, ref: { documentId: d.id }, pinned: true })) break;
+    if (!add({ kind: "draft", cls: "user_draft", label: `Your draft “${d.title}”${p.heading ? `, ${p.heading}` : ""}`, text, ref: { documentId: d.id }, pinned: true })) break;
   }
   return out;
 }
@@ -264,8 +266,35 @@ export async function buildResearchContext(req: ContextRequest): Promise<BuiltCo
   const packed = packContext({ question: req.question, scope: req.scope, ranked: list, history: req.history, budget });
   const body = packed.body;
 
+  // Client-only references (never sent): the whole record field, source title and PDF hash, for fingerprints (plan 6.3).
+  const byKey = new Map<string, Candidate>();
+  for (const { item } of list) byKey.set(`${item.label}\n${item.text}`, item);
+  const researchMatched = body.passages.some((p) => isEvidenceKind(p.kind));
+  const retrieval: RetrievalNote = {
+    ...(researchMatched ? {} : { noResearchMatched: true }),
+    ...(packed.omitted > 0 ? { omitted: packed.omitted } : {}),
+    ...(collected.skipped.pdfsWithoutText > 0 ? { pdfsWithoutText: collected.skipped.pdfsWithoutText } : {}),
+  };
+  const hasNote = Object.keys(retrieval).length > 0;
+  if (hasNote) body.retrieval = retrieval;
+
   const anchorKeys = new Set(anchors.map((a) => `${a.label}\n${a.text}`));
-  const sent: StoredPassage[] = body.passages.map((p, i) => ({ marker: `P${i + 1}`, kind: p.kind, label: p.label, ref: { ...p.ref }, quote: quoteSnapshot(p.text) }));
+  const sent: StoredPassage[] = body.passages.map((p, i) => {
+    const c = byKey.get(`${p.label}\n${p.text}`);
+    return {
+      marker: `P${i + 1}`,
+      kind: p.kind,
+      ...(p.cls ? { cls: p.cls } : {}),
+      label: p.label,
+      ref: { ...p.ref },
+      quote: quoteSnapshot(p.text),
+      passage: quoteSnapshot(p.text.length > PASSAGE_SNAPSHOT_CHARS ? p.text.slice(0, PASSAGE_SNAPSHOT_CHARS) : p.text),
+      fp: fingerprint(p.text),
+      ...(c?.field ? { fieldFp: fingerprint(c.field) } : {}),
+      ...(c?.sourceTitle ? { sourceTitle: clampTitle(c.sourceTitle) } : {}),
+      ...(c?.fileHash ? { fileHash: c.fileHash } : {}),
+    };
+  });
   const emptyDocument = !!active && documentParagraphs(snap.html?.[active.doc.id] ?? active.doc.content, () => undefined).length === 0;
 
   const report: ContextReport = {
@@ -278,10 +307,12 @@ export async function buildResearchContext(req: ContextRequest): Promise<BuiltCo
     historyTurns: body.history.length,
     selectionShortened,
     emptyDocument,
-    researchMatched: body.passages.some((p) => isEvidenceKind(p.kind)),
+    researchMatched,
     pdfLibrary: req.pdfLibrary,
     estimatedInputTokens: packed.estimatedInputTokens,
     skipped: { ...collected.skipped, pdfsNotSearched, outsideProject: bounded.outside, duplicates },
+    promptVersion: PROMPT_VERSION,
+    ...(hasNote ? { retrievalNote: retrieval } : {}),
   };
   return { body, report, nothingToSend: body.passages.length === 0 && body.history.length === 0 };
 }

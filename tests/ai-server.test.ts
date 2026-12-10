@@ -80,7 +80,7 @@ describe("parseChatBody", () => {
     const r = parseChatBody({ ...ok, extra: 1 }, DEFAULT_BUDGET);
     expect(r).toEqual({
       ok: true,
-      body: { question: "Why?", scope: "document", history: [{ role: "user", text: "hi" }], passages: [{ kind: "pdf", label: "A (2020)", text: "t", ref: { sourceId: "S1", fileId: "f", page: 2 } }], omitted: 3, task: "chat" },
+      body: { question: "Why?", scope: "document", history: [{ role: "user", text: "hi" }], passages: [{ kind: "pdf", cls: "pdf_text", label: "A (2020)", text: "t", ref: { sourceId: "S1", fileId: "f", page: 2 } }], omitted: 3, task: "chat" }, // M4-C: a coherent class is always set
     });
   });
   it("rejects malformed bodies", () => {

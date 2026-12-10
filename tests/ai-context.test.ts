@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BUDGET, estimateTokens, MAX_HISTORY_TURN_CHARS, MAX_PASSAGES } from "../lib/ai/budget";
-import { packContext, PROMPT_OVERHEAD_TOKENS, trimHistory } from "../lib/ai/context";
+import { packContext, PROMPT_OVERHEAD_TOKENS, RETRIEVAL_NOTE_TOKENS, trimHistory } from "../lib/ai/context";
 import { formatUserMessage, SYSTEM_PROMPT } from "../lib/ai/prompt";
 import type { ContextPassage } from "../lib/ai/types";
 
@@ -41,7 +41,8 @@ describe("packContext", () => {
 
   it("counts the fixed instructions and the question", () => {
     const p = packContext({ question: "short", scope: "document", ranked: [] });
-    expect(p.estimatedInputTokens).toBe(PROMPT_OVERHEAD_TOKENS + estimateTokens("short"));
+    // M4-C: room for the retrieval note is always reserved.
+    expect(p.estimatedInputTokens).toBe(PROMPT_OVERHEAD_TOKENS + RETRIEVAL_NOTE_TOKENS + estimateTokens("short"));
     expect(PROMPT_OVERHEAD_TOKENS).toBeGreaterThan(estimateTokens(SYSTEM_PROMPT));
   });
 
@@ -82,7 +83,7 @@ describe("formatUserMessage", () => {
       [{ role: "user", text: "earlier" }],
       "Why?",
     );
-    expect(m).toContain("[P1] (PDF) A (2020), PDF page 3\ntext one");
+    expect(m).toContain("[P1] (PDF text) A (2020), PDF page 3\ntext one");
     expect(m).toContain("[P2] (your draft)");
     expect(m.indexOf("PASSAGES")).toBeLessThan(m.indexOf("EARLIER"));
     expect(m.trim().endsWith("Why?")).toBe(true);

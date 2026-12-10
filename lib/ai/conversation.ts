@@ -1,5 +1,5 @@
 import { generateId } from "../documents";
-import type { ChatScope, FlagReason, PassageKind, PassageRef, UsageReport } from "./types";
+import type { ChatScope, ClaimCheck, FlagReason, PassageClass, PassageKind, PassageRef, RetrievalNote, StatementClass, UsageReport } from "./types";
 
 /**
  * AI conversations (approved decision A6, Revision 3).
@@ -18,6 +18,13 @@ import type { ChatScope, FlagReason, PassageKind, PassageRef, UsageReport } from
 
 export const SCHEMA_VERSION = 1;
 export const QUOTE_SNAPSHOT_CHARS = 500;
+/** The longer snapshot of a CITED passage (M4-C, C-D9). `quote` stays at 500 so M4-B readers still accept the message. */
+export const PASSAGE_SNAPSHOT_CHARS = 1200;
+/** A source title is stored at most this long (cut when recorded, and cut the same way when compared with the live title). */
+export const SOURCE_TITLE_CHARS = 300;
+/** What the validator accepts. Deliberately above SOURCE_TITLE_CHARS so a stored record is never refused for its title. */
+export const SOURCE_TITLE_MAX_STORED = 600;
+export const clampTitle = (t: string): string => t.replace(/\s+/g, " ").trim().slice(0, SOURCE_TITLE_CHARS);
 export const MAX_TITLE_CHARS = 120;
 
 export interface StorageLimits {
@@ -49,6 +56,27 @@ export interface StoredCitation {
   at: number;
   /** Snapshot of the cited passage text, at most QUOTE_SNAPSHOT_CHARS. Shown only if the live record is gone. */
   quote: string;
+  /** M4-C: start of the cited statement (offset in the message text). */
+  from?: number;
+  /** M4-C: the cited passage as sent, at most PASSAGE_SNAPSHOT_CHARS; stored on the first citation of each marker only. */
+  passage?: string;
+  /** M4-C: class, fingerprints and details taken from the SENT snapshot, never from the server. */
+  cls?: PassageClass;
+  fp?: string;
+  fieldFp?: string;
+  sourceTitle?: string;
+  fileHash?: string;
+}
+
+/** A statement as recorded with the message (M4-C). */
+export interface StoredStatement {
+  from: number;
+  to: number;
+  cls: StatementClass;
+  markers: string[];
+  sentences: number;
+  mayStateFact?: boolean;
+  checks?: ClaimCheck[];
 }
 
 export type MessageStatus = "complete" | "stopped" | "incomplete" | "error";
@@ -65,6 +93,14 @@ export interface StoredPassage {
   ref: PassageRef;
   /** The text that was sent, at most QUOTE_SNAPSHOT_CHARS. */
   quote: string;
+  /** M4-C: the class, and fingerprints computed in the browser at send time (never sent to the server). */
+  cls?: PassageClass;
+  /** In memory only while answering: the sent text up to PASSAGE_SNAPSHOT_CHARS. Stripped from the stored report. */
+  passage?: string;
+  fp?: string;
+  fieldFp?: string;
+  sourceTitle?: string;
+  fileHash?: string;
 }
 
 /** Counts of research that was not searched or not sent, and why. */
@@ -101,6 +137,9 @@ export interface ContextReport {
   pdfLibrary: "ready" | "loading" | "unavailable";
   estimatedInputTokens: number;
   skipped: ContextSkipped;
+  /** M4-C: prompt version and the counts-only retrieval note that was sent. */
+  promptVersion?: number;
+  retrievalNote?: RetrievalNote;
 }
 
 export interface StoredMessage {
@@ -109,6 +148,8 @@ export interface StoredMessage {
   text: string;
   citations: StoredCitation[];
   flags?: { reason: FlagReason; raw: string; at: number }[];
+  /** M4-C: absent on messages recorded before statement-level checks. */
+  statements?: StoredStatement[];
   status: MessageStatus;
   scope?: ChatScope;
   /** "local": a message written by Scholara itself, not by the AI (B-D3). Absent means AI or user. */
@@ -212,15 +253,52 @@ function validRef(v: unknown): v is PassageRef {
   return v.page === undefined || (Number.isInteger(v.page) && (v.page as number) >= 1);
 }
 
+const CLASSES = new Set(["source_quotation", "captured_finding", "captured_statistic", "user_paraphrase", "user_note", "pdf_text", "source_details", "user_draft", "user_selection", "evidence_unclassified"]);
+const STATEMENT_CLASSES = new Set(["cited", "cited_group", "interpretation", "uncited"]);
+const CHECK_CODES = new Set(["quote_in_cited", "quote_in_other", "quote_not_found", "figure_in_cited", "figure_not_found"]);
+/** New optional fields are strict WHEN PRESENT (a wrong type rejects the message); absence is always fine. */
+const optStr = (v: unknown, max = 600) => v === undefined || (isStr(v) && v.length <= max);
+const optCls = (v: unknown) => v === undefined || (isStr(v) && CLASSES.has(v));
+const optInt = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) >= 0);
+
 const validPassage = (p: unknown): boolean =>
-  isObj(p) && isStr(p.marker) && KINDS.has(p.kind as string) && isStr(p.label) && validRef(p.ref) && isStr(p.quote) && p.quote.length <= QUOTE_SNAPSHOT_CHARS;
+  isObj(p) &&
+  isStr(p.marker) &&
+  KINDS.has(p.kind as string) &&
+  isStr(p.label) &&
+  validRef(p.ref) &&
+  isStr(p.quote) &&
+  p.quote.length <= QUOTE_SNAPSHOT_CHARS &&
+  optCls(p.cls) &&
+  optStr(p.passage, PASSAGE_SNAPSHOT_CHARS) &&
+  optStr(p.fp, 32) &&
+  optStr(p.fieldFp, 32) &&
+  optStr(p.sourceTitle, SOURCE_TITLE_MAX_STORED) &&
+  optStr(p.fileHash, 128);
+
+const validStatement = (s: unknown): boolean =>
+  isObj(s) &&
+  Number.isInteger(s.from) &&
+  Number.isInteger(s.to) &&
+  (s.from as number) >= 0 &&
+  (s.to as number) >= (s.from as number) &&
+  isStr(s.cls) &&
+  STATEMENT_CLASSES.has(s.cls) &&
+  Array.isArray(s.markers) &&
+  s.markers.every(isStr) &&
+  Number.isInteger(s.sentences) &&
+  (s.mayStateFact === undefined || typeof s.mayStateFact === "boolean") &&
+  (s.checks === undefined ||
+    (Array.isArray(s.checks) && s.checks.every((c) => isObj(c) && isStr(c.code) && CHECK_CODES.has(c.code) && isStr(c.text) && (c.marker === undefined || isStr(c.marker)))));
+
+const validRetrieval = (v: unknown) => v === undefined || (isObj(v) && (v.noResearchMatched === undefined || typeof v.noResearchMatched === "boolean") && optInt(v.omitted) && optInt(v.pdfsWithoutText));
 
 function validContext(v: unknown): boolean {
   if (v === undefined) return true;
   if (!isObj(v) || !isNum(v.passages) || !isNum(v.omitted)) return false;
   if (v.report === undefined) return true;
   const r = v.report;
-  return isObj(r) && Array.isArray(r.sent) && r.sent.every(validPassage) && isNum(r.omitted) && isNum(r.historyTurns) && isObj(r.skipped);
+  return isObj(r) && Array.isArray(r.sent) && r.sent.every(validPassage) && isNum(r.omitted) && isNum(r.historyTurns) && isObj(r.skipped) && optInt(r.promptVersion) && validRetrieval(r.retrievalNote);
 }
 
 function validMessage(v: unknown): v is StoredMessage {
@@ -229,8 +307,24 @@ function validMessage(v: unknown): v is StoredMessage {
   if (v.origin !== undefined && v.origin !== "ai" && v.origin !== "local") return false;
   if (!validContext(v.context)) return false;
   if (!Array.isArray(v.citations)) return false;
+  if (v.statements !== undefined && !(Array.isArray(v.statements) && v.statements.every(validStatement))) return false;
   return v.citations.every(
-    (c) => isObj(c) && isStr(c.marker) && KINDS.has(c.kind as string) && validRef(c.ref) && isStr(c.label) && isNum(c.at) && isStr(c.quote) && c.quote.length <= QUOTE_SNAPSHOT_CHARS,
+    (c) =>
+      isObj(c) &&
+      isStr(c.marker) &&
+      KINDS.has(c.kind as string) &&
+      validRef(c.ref) &&
+      isStr(c.label) &&
+      isNum(c.at) &&
+      isStr(c.quote) &&
+      c.quote.length <= QUOTE_SNAPSHOT_CHARS &&
+      optInt(c.from) &&
+      optStr(c.passage, PASSAGE_SNAPSHOT_CHARS) &&
+      optCls(c.cls) &&
+      optStr(c.fp, 32) &&
+      optStr(c.fieldFp, 32) &&
+      optStr(c.sourceTitle, SOURCE_TITLE_MAX_STORED) &&
+      optStr(c.fileHash, 128),
   );
 }
 

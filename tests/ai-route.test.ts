@@ -253,7 +253,8 @@ describe("POST /api/ai/chat (handleChat)", () => {
 
   it("sends a near-limit warning at 80% of the daily allowance", async () => {
     let t = Date.UTC(2026, 11, 8, 12);
-    const { deps } = setup({ env: { AI_LIMIT_TPD: "10000" }, limiterNow: () => t });
+    // M4-C: prompt v2 is about 165 estimated tokens longer, so the allowance is sized to keep room for a second request.
+    const { deps } = setup({ env: { AI_LIMIT_TPD: "12000" }, limiterNow: () => t });
     const first = await readAll(await handleChat(request(), deps));
     expect(of(first.events, "warning")).toEqual([]);
     const done = first.events.at(-1) as Extract<AiEvent, { type: "done" }>;
@@ -262,13 +263,13 @@ describe("POST /api/ai/chat (handleChat)", () => {
     t += 61_000;
     const r = deps.limiter.admit(1000);
     if (!r.ok) throw new Error("admit failed");
-    deps.limiter.settle(r.reservation, 8000 - used);
+    deps.limiter.settle(r.reservation, 9600 - used);
     t += 61_000;
     const second = await handleChat(request(), deps);
     expect(second.status).toBe(200);
     const w = of((await readAll(second)).events, "warning");
-    expect(w).toEqual([{ type: "warning", code: "near_limit", counter: "tokens_per_day", used: expect.any(Number), limit: 10000 }]);
-    expect(w[0].used).toBeGreaterThanOrEqual(8000);
+    expect(w).toEqual([{ type: "warning", code: "near_limit", counter: "tokens_per_day", used: expect.any(Number), limit: 12000 }]);
+    expect(w[0].used).toBeGreaterThanOrEqual(9600);
   });
 });
 

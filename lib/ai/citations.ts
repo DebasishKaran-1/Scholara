@@ -1,4 +1,7 @@
 import { resolveCitation } from "../citations";
+import { checkStatement } from "./grounding/checks";
+import { findFreeTextReferences } from "./grounding/references";
+import { finishedLength, groupMarkers, segmentAnswer } from "./grounding/sentences";
 import { evidenceSourceState } from "../evidence";
 import { pdfRefState } from "../pdf-files";
 import type { Evidence, PdfFile, Source } from "../types";
@@ -24,7 +27,8 @@ import type { AiEvent, FlagReason, Manifest, ManifestEntry, PassageRef } from ".
 /** Longest text held back while waiting to see whether a "[" starts a marker. */
 const MAX_PENDING = 12;
 const MARKER = /^\[P(\d{1,4})\]/;
-const MAYBE_MARKER = /^\[(?:P(?:\d{0,4})?)?$/;
+const AI_MARKER = /^\[AI\]/;
+const MAYBE_MARKER = /^\[(?:P(?:\d{0,4})?|A|AI)?$/;
 const MALFORMED = /^\[P(?:-?\d*|[^\]\d][^\]]{0,6})\]/;
 
 export type ParsedPiece = { type: "text"; text: string } | { type: "marker"; marker: string; raw: string } | { type: "malformed"; raw: string };
@@ -52,6 +56,16 @@ export class MarkerParser {
       }
       text += s.slice(0, open);
       s = s.slice(open);
+      const ai = s.match(AI_MARKER);
+      if (ai) {
+        if (text) {
+          out.push({ type: "text", text });
+          text = "";
+        }
+        out.push({ type: "marker", marker: "AI", raw: ai[0] });
+        s = s.slice(ai[0].length);
+        continue;
+      }
       const m = s.match(MARKER);
       if (m) {
         if (text) {
@@ -85,10 +99,13 @@ export class MarkerParser {
 /* ---------- validation against the manifest ---------- */
 
 export interface CitationTracker {
-  /** Feed streamed model text; returns the events to send (text with markers removed, citations, flags). */
+  /** Feed streamed model text; returns the events to send (text with markers removed, citations, statements, flags). */
   push(chunk: string): AiEvent[];
-  /** Flush at the end of the stream, including reference-like text found in the whole answer. */
-  end(): AiEvent[];
+  /**
+   * Flush at the end of the stream. `complete: false` (the stream was cut, stopped or hit the length limit) means the
+   * unfinished last sentence gets no statement and no check (plan 8.4). Reference-like text anywhere in the answer is still flagged.
+   */
+  end(opts?: { complete?: boolean }): AiEvent[];
   /** The answer text as shown, markers removed. */
   readonly text: string;
   /** Markers that resolved, in order of appearance. */
@@ -98,7 +115,25 @@ export interface CitationTracker {
 export function createCitationTracker(manifest: Manifest): CitationTracker {
   const parser = new MarkerParser();
   let text = "";
+  let seq = 0;
   const cited: ManifestEntry[] = [];
+  const marks: { at: number; marker: string }[] = [];
+  const flagged = new Set<string>();
+  let emitted = 0;
+  let swept = 0;
+
+  const flag = (reason: FlagReason, raw: string, at: number): AiEvent => ({ type: "flag", seq: ++seq, reason, raw, at });
+  const refFlags = (body: string, base: number): AiEvent[] => {
+    const out: AiEvent[] = [];
+    for (const f of findFreeTextReferences(body)) {
+      const key = `${f.reason}|${base + f.at}|${f.raw}`;
+      if (flagged.has(key)) continue;
+      flagged.add(key);
+      out.push(flag(f.reason, f.raw, base + f.at));
+    }
+    return out;
+  };
+
   const toEvents = (pieces: ParsedPiece[]): AiEvent[] => {
     const ev: AiEvent[] = [];
     for (const p of pieces) {
@@ -106,23 +141,64 @@ export function createCitationTracker(manifest: Manifest): CitationTracker {
         text += p.text;
         ev.push({ type: "text", text: p.text });
       } else if (p.type === "malformed") {
-        ev.push({ type: "flag", reason: "malformed_marker", raw: p.raw, at: text.length });
+        ev.push(flag("malformed_marker", p.raw, text.length));
+      } else if (p.marker === "AI") {
+        marks.push({ at: text.length, marker: "AI" });
       } else {
         const entry = manifest.get(p.marker);
-        if (!entry) ev.push({ type: "flag", reason: "unknown_marker", raw: p.raw, at: text.length });
+        if (!entry) ev.push(flag("unknown_marker", p.raw, text.length));
         else {
           cited.push(entry);
-          ev.push({ type: "citation", marker: entry.marker, at: text.length, kind: entry.kind, ref: { ...entry.ref }, label: entry.label });
+          marks.push({ at: text.length, marker: entry.marker });
+          const groups = groupMarkers(text, marks);
+          const group = groups.at(-1);
+          const seg = group ? segmentAnswer(text, groups, false).find((s) => s.groupAt === group.at) : undefined;
+          ev.push({ type: "citation", seq: ++seq, marker: entry.marker, from: seg ? seg.from : text.length, at: text.length, kind: entry.kind, ref: { ...entry.ref }, label: entry.label });
         }
       }
     }
     return mergeText(ev);
   };
+
+  /** Statements that are final: reference flags, then the statement with its checks (plan 8.3). */
+  const statements = (final: boolean): AiEvent[] => {
+    const ev: AiEvent[] = [];
+    const segs = segmentAnswer(text, groupMarkers(text, marks), final);
+    while (emitted < segs.length && (final || segs[emitted].closed)) {
+      const s = segs[emitted++];
+      const body = text.slice(s.from, s.to);
+      ev.push(...refFlags(body, s.from));
+      const entries = [...new Set(s.markers)].map((m) => manifest.get(m)).filter((e): e is ManifestEntry => !!e);
+      const others = [...manifest.values()].filter((e) => !entries.includes(e));
+      const checks = s.markers.length > 0 ? checkStatement(body, entries, others) : [];
+      ev.push({ type: "statement", seq: ++seq, from: s.from, to: s.to, cls: s.cls, markers: [...s.markers], sentences: s.sentences, ...(s.mayStateFact ? { mayStateFact: true } : {}), ...(checks.length ? { checks } : {}) });
+    }
+    return ev;
+  };
+
+  /** Flags references in sentences that are FINISHED, as they finish (per sentence, not per statement; plan 8.4). */
+  const sweep = (final: boolean): AiEvent[] => {
+    const upTo = finishedLength(text, final);
+    if (upTo <= swept) return [];
+    const from = Math.max(0, swept - 80); // a little overlap; duplicates are dropped by key
+    swept = upTo;
+    return refFlags(text.slice(from, upTo), from);
+  };
+
   return {
-    push: (chunk) => toEvents(parser.push(chunk)),
-    end: () => {
+    push: (chunk) => {
+      const ev = toEvents(parser.push(chunk));
+      ev.push(...sweep(false));
+      ev.push(...statements(false));
+      return ev;
+    },
+    end: (opts) => {
+      const complete = opts?.complete !== false;
       const ev = toEvents(parser.end());
-      for (const f of findFreeTextReferences(text)) ev.push({ type: "flag", reason: f.reason, raw: f.raw, at: f.at });
+      ev.push(...sweep(complete));
+      ev.push(...statements(complete));
+      // A reference in an unfinished sentence is never flagged (AC13): the sweep covers finished sentences only, and a
+      // complete answer's sweep covers the whole text.
       return ev;
     },
     get text() {
@@ -145,25 +221,9 @@ function mergeText(ev: AiEvent[]): AiEvent[] {
   return out;
 }
 
-/* ---------- reference-like text the model wrote itself ---------- */
+/* ---------- reference-like text the model wrote itself (moved to grounding/references.ts in M4-C so the sentence module can share it) ---------- */
 
-const AUTHOR_YEAR = /\((?:[A-Z][\p{L}'’-]+(?:\s+(?:et al\.|and|&)\s*(?:[A-Z][\p{L}'’-]+)?)?,?\s+)(?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*\d+(?:[-–]\d+)?)?\)/gu;
-const PAGE_REF = /\b(?:pp?\.|pages?)\s*\d+(?:\s*[-–]\s*\d+)?/gi;
-
-/** Author-year citations and page numbers written as free text. They are never trusted, only flagged. */
-export function findFreeTextReferences(text: string): { reason: FlagReason; raw: string; at: number }[] {
-  const out: { reason: FlagReason; raw: string; at: number }[] = [];
-  const authorSpans: [number, number][] = [];
-  for (const m of text.matchAll(AUTHOR_YEAR)) {
-    out.push({ reason: "free_text_reference", raw: m[0], at: m.index! + m[0].length });
-    authorSpans.push([m.index!, m.index! + m[0].length]);
-  }
-  for (const m of text.matchAll(PAGE_REF)) {
-    if (authorSpans.some(([a, b]) => m.index! >= a && m.index! < b)) continue;
-    out.push({ reason: "free_text_page", raw: m[0], at: m.index! + m[0].length });
-  }
-  return out.sort((a, b) => a.at - b.at);
-}
+export { findFreeTextReferences } from "./grounding/references";
 
 /* ---------- display-time check against the live library ---------- */
 

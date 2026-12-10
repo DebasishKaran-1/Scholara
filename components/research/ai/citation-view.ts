@@ -1,5 +1,5 @@
-import { citationDisplayState, type CitationDisplayState, type LiveLibrary } from "@/lib/ai/citations";
-import type { PassageKind, PassageRef } from "@/lib/ai/types";
+import { citationDisplayState, type CitationDisplayState, type LiveLibrary } from "../../../lib/ai/citations";
+import type { PassageKind, PassageRef } from "../../../lib/ai/types";
 
 /** Display helpers shared by the answer and the context report (M4-B). */
 
@@ -25,12 +25,21 @@ export const KIND_LABEL: Record<PassageKind, string> = {
 };
 
 /** The live state of a cited or sent record. Re-checked each render; a citation is never redirected. */
-export function refState(ref: PassageRef, lib: ChatLibrary): CitationDisplayState {
+export function refState(ref: PassageRef, lib: ChatLibrary): ChatRefState {
   if (ref.evidenceId === undefined && ref.sourceId === undefined && ref.fileId === undefined && ref.documentId !== undefined) return lib.documentExists(ref.documentId) ? "ok" : "missing";
-  return citationDisplayState(ref, lib);
+  const base = citationDisplayState(ref, lib);
+  // M4-C: the PDF still exists but is now shorter than the cited page (the file was replaced).
+  if (base === "ok" && ref.fileId !== undefined && ref.page !== undefined && lib.filesReady) {
+    const f = lib.files.find((x) => x.id === ref.fileId);
+    if (f && ref.page > f.pageCount) return "page-out-of-range";
+  }
+  return base;
 }
 
-export const STATE_NOTE: Record<CitationDisplayState, string> = {
+export type ChatRefState = CitationDisplayState | "page-out-of-range";
+
+export const STATE_NOTE: Record<ChatRefState, string> = {
+  "page-out-of-range": "page no longer in the PDF",
   ok: "",
   deleted: "source deleted",
   missing: "no longer exists",

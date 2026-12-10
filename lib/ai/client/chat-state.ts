@@ -1,4 +1,4 @@
-import type { ContextReport, MessageStatus, StoredCitation, StoredMessage, StoredPassage } from "../conversation";
+import { DEFAULT_LIMITS, type ContextReport, type MessageStatus, type StoredCitation, type StoredMessage, type StoredPassage, type StoredStatement } from "../conversation";
 import type { AiErrorCode, AiEvent, FinishReason, FlagReason, LimitCounter, UsageReport } from "../types";
 
 /**
@@ -24,6 +24,10 @@ export interface AnswerState {
   text: string;
   citations: StoredCitation[];
   flags: { reason: FlagReason; raw: string; at: number }[];
+  /** M4-C: statements in stream order. */
+  statements: StoredStatement[];
+  /** Highest event `seq` applied: a replayed or duplicated event is ignored (idempotent reducer). */
+  lastSeq: number;
   status?: MessageStatus;
   finish?: FinishReason;
   error?: AnswerError;
@@ -35,7 +39,7 @@ export interface AnswerState {
   serverPassages?: number;
 }
 
-export const initialAnswer = (): AnswerState => ({ phase: "gathering", text: "", citations: [], flags: [], warnings: [], mismatch: false });
+export const initialAnswer = (): AnswerState => ({ phase: "gathering", text: "", citations: [], flags: [], statements: [], lastSeq: 0, warnings: [], mismatch: false });
 
 /** Context is built and the request is on its way. */
 export const sending = (s: AnswerState): AnswerState => ({ ...s, phase: "waiting" });
@@ -44,6 +48,10 @@ const sameRef = (a: object, b: object) => JSON.stringify(Object.entries(a).sort(
 
 export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPassage[]): AnswerState {
   if (s.phase === "finished") return s;
+  if ((e.type === "citation" || e.type === "flag" || e.type === "statement") && e.seq !== undefined) {
+    if (e.seq <= s.lastSeq) return s;
+    s = { ...s, lastSeq: e.seq };
+  }
   switch (e.type) {
     case "start":
       return { ...s, phase: "streaming", model: e.model, serverPassages: e.passages, mismatch: e.passages !== sent.length };
@@ -52,7 +60,12 @@ export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPa
     case "citation": {
       const p = sent[Number(e.marker.slice(1)) - 1];
       const trusted = !s.mismatch && !!p && p.marker === e.marker && sameRef(p.ref, e.ref) && p.label === e.label;
-      return { ...s, mismatch: s.mismatch || !trusted, citations: [...s.citations, { marker: e.marker, kind: e.kind, ref: { ...e.ref }, label: e.label, at: e.at, quote: trusted ? p.quote : "" }] };
+      // Class, fingerprints and the longer passage come from what the BROWSER sent, never from the server's event.
+      const first = !s.citations.some((c) => c.marker === e.marker);
+      const extra = trusted
+        ? { ...(p.cls ? { cls: p.cls } : {}), ...(first && p.passage ? { passage: p.passage } : {}), ...(p.fp ? { fp: p.fp } : {}), ...(p.fieldFp ? { fieldFp: p.fieldFp } : {}), ...(p.sourceTitle ? { sourceTitle: p.sourceTitle } : {}), ...(p.fileHash ? { fileHash: p.fileHash } : {}) }
+        : {};
+      return { ...s, mismatch: s.mismatch || !trusted, citations: [...s.citations, { marker: e.marker, kind: e.kind, ref: { ...e.ref }, label: e.label, at: e.at, quote: trusted ? p.quote : "", ...(e.from !== undefined ? { from: e.from } : {}), ...extra }] };
     }
     case "flag":
       return { ...s, flags: [...s.flags, { reason: e.reason, raw: e.raw, at: e.at }] };
@@ -60,6 +73,10 @@ export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPa
       return { ...s, warnings: [...s.warnings.filter((w) => w.counter !== e.counter), { counter: e.counter, used: e.used, limit: e.limit }] };
     case "error":
       return { ...s, error: { code: e.code, message: e.message, ...(e.retryAfter !== undefined ? { retryAfter: e.retryAfter } : {}), ...(e.counter ? { counter: e.counter } : {}) } };
+    case "statement":
+      // The citation's `from` was a provisional offset computed on partial text; the statement's is final.
+      const cites = s.citations.map((c) => (e.markers.includes(c.marker) && c.at >= e.from && c.at <= e.to ? { ...c, from: e.from } : c));
+      return { ...s, citations: cites, statements: [...s.statements, { from: e.from, to: e.to, cls: e.cls, markers: [...e.markers], sentences: e.sentences, ...(e.mayStateFact ? { mayStateFact: true } : {}), ...(e.checks?.length ? { checks: e.checks.map((c) => ({ ...c })) } : {}) }] };
     case "done": {
       const status: MessageStatus = e.finish === "stop" ? "complete" : e.finish === "aborted" ? "stopped" : s.text ? "incomplete" : "error";
       return { ...s, phase: "finished", finish: e.finish, usage: e.usage, status };
@@ -80,7 +97,7 @@ export interface MessageMeta {
   report: ContextReport;
 }
 
-export function toStoredMessage(s: AnswerState, meta: MessageMeta): StoredMessage {
+function buildMessage(s: AnswerState, meta: MessageMeta): StoredMessage {
   return {
     id: meta.id,
     role: "assistant",
@@ -88,11 +105,47 @@ export function toStoredMessage(s: AnswerState, meta: MessageMeta): StoredMessag
     text: s.text,
     citations: s.citations,
     ...(s.flags.length ? { flags: s.flags } : {}),
+    ...(s.statements.length ? { statements: s.statements } : {}),
     status: s.status ?? "error",
     scope: meta.report.scope,
-    context: { passages: meta.report.sent.length, omitted: meta.report.omitted, report: meta.report },
+    // The longer per-passage snapshot lives on citations only (first citation of each marker), to stay within the message size cap.
+    context: { passages: meta.report.sent.length, omitted: meta.report.omitted, report: { ...meta.report, sent: meta.report.sent.map((p) => without(p, "passage")) } },
     ...(s.usage ? { usage: s.usage } : {}),
     ...(s.model ? { model: s.model } : {}),
     createdAt: meta.createdAt,
   };
+}
+
+const without = <T extends object, K extends keyof T>(o: T, ...keys: K[]): Omit<T, K> => {
+  const c = { ...o };
+  for (const k of keys) delete c[k];
+  return c;
+};
+
+const bytes = (m: StoredMessage) => new TextEncoder().encode(JSON.stringify(m)).length;
+
+/**
+ * The stored message, shrunk to fit the per-message cap WITHOUT losing what the check results need (plan 6.2). Steps, in
+ * order, each only if still too large: drop the longer passage snapshots (the 500-character quote stays), then keep at most
+ * 4 checks per statement, then drop the per-citation copies of details that `context.report.sent` already holds. Citations, statements and classes are never dropped.
+ */
+export function toStoredMessage(s: AnswerState, meta: MessageMeta): StoredMessage {
+  const m = buildMessage(s, meta);
+  const cap = DEFAULT_LIMITS.maxMessageBytes;
+  if (bytes(m) <= cap) return m;
+  for (let keep = 8; keep >= 0 && bytes(m) > cap; keep -= 8) {
+    let seen = 0;
+    m.citations = m.citations.map((c) => {
+      if (!c.passage) return c;
+      if (seen++ < keep) return c;
+      return without(c, "passage");
+    });
+  }
+  for (const max of [4, 2, 1]) {
+    if (bytes(m) <= cap || !m.statements) break;
+    m.statements = m.statements.map((st) => (st.checks && st.checks.length > max ? { ...st, checks: st.checks.slice(0, max) } : st));
+  }
+  // Last resort: the report's sent list already holds the same details per marker, so drop the per-citation copies.
+  if (bytes(m) > cap) m.citations = m.citations.map((c) => without(c, "sourceTitle", "fieldFp", "fileHash"));
+  return m;
 }

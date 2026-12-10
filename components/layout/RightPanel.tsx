@@ -22,6 +22,9 @@ interface Props {
   referencesPanel: ComponentProps<typeof ReferencesPanel>;
   /** Everything the AI Chat tab needs. */
   chatPanel: AIChatPanelProps;
+  /** True when the Evidence or Sources tab was opened from an AI answer: shows a way back (M4-C plan 8.6). */
+  returnToChat?: boolean;
+  onBackToChat?: () => void;
 }
 
 const TABS = [
@@ -53,6 +56,13 @@ export default function RightPanel(p: Props) {
           </button>
         ))}
       </div>
+      {p.returnToChat && p.tab !== "chat" && (
+        <div className="flex shrink-0 items-center border-b border-line px-3 py-1.5">
+          <button type="button" data-back-to-chat onClick={p.onBackToChat} className="text-[11px] font-medium text-accent hover:underline">
+            ← Back to AI Chat
+          </button>
+        </div>
+      )}
       <div role="tabpanel" id={`panel-${p.tab}`} aria-labelledby={`tab-${p.tab}`} className="min-h-0 flex-1 overflow-y-auto">
         {p.tab === "outline" && <OutlinePanel items={p.outline} activeId={p.activeOutlineId} onSelect={p.onOutlineSelect} />}
         {p.tab === "sources" && <SourcesPanel {...p.sourcesPanel} />}
@@ -60,7 +70,7 @@ export default function RightPanel(p: Props) {
         {p.tab === "references" && <ReferencesPanel {...p.referencesPanel} />}
         {/* Kept mounted so the conversation survives tab switches. */}
         <div className={`h-full ${p.tab === "chat" ? "" : "hidden"}`}>
-          <AIChatPanel {...p.chatPanel} />
+          <AIChatPanel {...p.chatPanel} active={p.tab === "chat"} />
         </div>
       </div>
     </div>

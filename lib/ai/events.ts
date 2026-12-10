@@ -20,7 +20,7 @@ export function encodeStart(event: Extract<AiEvent, { type: "start" }>): string 
   return JSON.stringify({ ...event, pad: " ".repeat(need) }) + "\n";
 }
 
-const KNOWN = new Set(["start", "text", "citation", "flag", "warning", "done", "error"]);
+const KNOWN = new Set(["start", "text", "citation", "statement", "flag", "warning", "done", "error"]);
 
 /** Parses one line. Returns null for blank or malformed lines and unknown event types, so a bad line is skipped, not fatal. */
 export function parseEventLine(line: string): AiEvent | null {

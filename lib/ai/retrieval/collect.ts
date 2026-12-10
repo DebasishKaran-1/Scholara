@@ -4,6 +4,7 @@ import { renderCitation } from "../../citation-style";
 import { findDocument } from "../../documents";
 import { evidenceForDocument, evidenceSourceState } from "../../evidence";
 import type { DocumentEvidence, DocumentSource, Evidence, PdfFile, PdfId, Project, Source, SourceId } from "../../types";
+import { evidenceExcerptClass } from "../grounding/class";
 import { documentParagraphs } from "../document-text";
 import type { ChatScope, ContextPassage } from "../types";
 import type { Rankable } from "./rank";
@@ -27,7 +28,17 @@ export interface ResearchSnapshot {
   readPages: (id: PdfId) => Promise<readonly string[] | undefined>;
 }
 
-export interface Candidate extends ContextPassage, Rankable {}
+/**
+ * A candidate passage. The extra fields are CLIENT-ONLY references used to fingerprint a passage once it is actually sent
+ * (plan 6.3): they are never part of the request body and never reach the server.
+ */
+export interface Candidate extends ContextPassage, Rankable {
+  /** The whole record field this passage was cut from (evidence excerpt, notes, source text, or the PDF page). */
+  field?: string;
+  sourceTitle?: string;
+  /** PdfFile.hash of a PDF passage. */
+  fileHash?: string;
+}
 
 export interface Collected {
   candidates: Candidate[];
@@ -81,7 +92,7 @@ export async function collectCandidates(snap: ResearchSnapshot, scope: ChatScope
 
   // The selection always goes first and whole (A5: the 280-character display copy is not used).
   if (scope === "selection" && selection?.trim()) {
-    candidates.push({ kind: "selection", label: "Your selection", text: selection.trim(), ref: active ? { documentId: active.doc.id } : {}, pinned: true });
+    candidates.push({ kind: "selection", cls: "user_selection", label: "Your selection", text: selection.trim(), ref: active ? { documentId: active.doc.id } : {}, pinned: true });
   }
 
   // The user's own writing: the active document, and in project scope every document of the project.
@@ -92,6 +103,7 @@ export async function collectCandidates(snap: ResearchSnapshot, scope: ChatScope
       for (const piece of splitPassage(p.text)) {
         candidates.push({
           kind: "draft",
+          cls: "user_draft",
           label: `Your draft “${d.title}”${p.heading ? `, ${p.heading}` : ""}`,
           text: piece,
           ref: { documentId: d.id },
@@ -107,10 +119,14 @@ export async function collectCandidates(snap: ResearchSnapshot, scope: ChatScope
       continue;
     }
     const meta = [s.title, s.containerTitle, s.year].filter(Boolean).join(". ");
+    const sourceText = s.abstract ? `${meta}. Abstract: ${s.abstract.replace(/\s+/g, " ").trim()}`.slice(0, MAX_PASSAGE_CHARS * 2) : meta;
     candidates.push({
       kind: "source",
+      cls: "source_details",
+      field: sourceText,
+      sourceTitle: s.title,
       label: sourceLabel(s),
-      text: s.abstract ? `${meta}. Abstract: ${s.abstract.replace(/\s+/g, " ").trim()}`.slice(0, MAX_PASSAGE_CHARS * 2) : meta,
+      text: sourceText,
       keywords: s.authors.map((a) => a.family).join(" "),
       ref: { sourceId: s.id },
       boost: sourceBoost(s.id),
@@ -127,9 +143,13 @@ export async function collectCandidates(snap: ResearchSnapshot, scope: ChatScope
     const where = e.pdf ? `, PDF page ${e.pdf.page}` : e.pages ? `, p. ${e.pages}` : "";
     const boost = linkedEvidence.has(e.id) ? BOOST_LINKED : sourceBoost(e.sourceId);
     const ref = { sourceId: e.sourceId, evidenceId: e.id, ...(e.pdf ? { fileId: e.pdf.fileId, page: e.pdf.page } : {}) };
-    for (const piece of splitPassage(e.excerpt)) candidates.push({ kind: "evidence", label: `${sourceLabel(s)}${where}`, text: piece, keywords: e.tags.join(" "), ref, boost });
+    // The excerpt's class comes from the record's type. An Evidence.type = "note" excerpt is the user's own note, so it is
+    // sent as a note, never as research (plan R3).
+    const ex = evidenceExcerptClass(e.type);
+    for (const piece of splitPassage(e.excerpt))
+      candidates.push({ kind: ex.kind, cls: ex.cls, field: e.excerpt, sourceTitle: s.title, label: ex.kind === "note" ? `Your note on ${sourceLabel(s)}${where}` : `${sourceLabel(s)}${where}`, text: piece, keywords: e.tags.join(" "), ref, boost });
     if (e.notes.trim()) {
-      for (const piece of splitPassage(e.notes)) candidates.push({ kind: "note", label: `Your note on ${sourceLabel(s)}`, text: piece, keywords: e.tags.join(" "), ref, boost });
+      for (const piece of splitPassage(e.notes)) candidates.push({ kind: "note", cls: "user_note", field: e.notes, sourceTitle: s.title, label: `Your note on ${sourceLabel(s)}`, text: piece, keywords: e.tags.join(" "), ref, boost });
     }
   }
 
@@ -153,6 +173,10 @@ export async function collectCandidates(snap: ResearchSnapshot, scope: ChatScope
       for (const piece of splitPassage(pageText)) {
         candidates.push({
           kind: "pdf",
+          cls: "pdf_text",
+          field: pageText,
+          sourceTitle: s.title,
+          fileHash: f.hash,
           label: `${sourceLabel(s)}, PDF page ${i + 1}`,
           text: piece,
           ref: { sourceId: s.id, fileId: f.id, page: i + 1 },

@@ -1,6 +1,8 @@
 "use client";
 import Collapsible from "@/components/ui/Collapsible";
 import type { ContextReport as Report, StoredPassage } from "@/lib/ai/conversation";
+import { BUCKET, BUCKET_LABEL, CLASS_LABEL, defaultClass } from "@/lib/ai/grounding/class";
+import { retrievalNoteText } from "@/lib/ai/prompt";
 import type { PassageKind } from "@/lib/ai/types";
 import { type ChatLibrary, type ChatNav, openRef, refState, STATE_NOTE } from "./citation-view";
 
@@ -46,7 +48,10 @@ function PassageItem({ p, cited, lib, nav }: { p: StoredPassage; cited: boolean;
       >
         <span className="flex items-baseline justify-between gap-2 text-[11px]">
           <span className="min-w-0 truncate font-medium text-accent" title={p.label}>{p.label}</span>
-          <span className="shrink-0 text-muted">{cited ? "cited" : ""}</span>
+          <span className="shrink-0 text-muted">{cited ? "cited" : "sent, not cited"}</span>
+        </span>
+        <span className="block text-[11px] text-muted" data-passage-class>
+          {CLASS_LABEL[p.cls ?? defaultClass(p.kind)]} · {BUCKET_LABEL[BUCKET[p.cls ?? defaultClass(p.kind)]]}
         </span>
         {state !== "ok" && <span className="block text-[11px] text-amber-200">{STATE_NOTE[state]}</span>}
         <span className="mt-1 line-clamp-3 block text-xs italic leading-relaxed text-muted">{p.quote}</span>
@@ -89,9 +94,15 @@ export default function ContextReport({ report, cited, usage, lib, nav }: { repo
             </ul>
           </div>
         )}
+        {report.retrievalNote && retrievalNoteText(report.retrievalNote) && (
+          <p data-retrieval-note>
+            <span className="font-medium text-fg">Retrieval note sent to the AI:</span> {retrievalNoteText(report.retrievalNote)}
+          </p>
+        )}
         <p>
           {`≈ ${report.estimatedInputTokens.toLocaleString("en")} tokens sent (estimate)`}
           {usage && ` · ${usage.inputTokens.toLocaleString("en")} in / ${usage.outputTokens.toLocaleString("en")} out ${usage.estimated ? "(estimated)" : "(reported by the provider)"}`}
+          {report.promptVersion !== undefined && ` · prompt version ${report.promptVersion}`}
         </p>
       </div>
     </Collapsible>

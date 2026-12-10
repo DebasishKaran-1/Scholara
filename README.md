@@ -20,7 +20,7 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## AI assistant (M4-A server, M4-B research chat)
+## AI assistant (M4-A server, M4-B research chat, M4-C grounded answers)
 
 Scholara's AI answers questions about your own sources, PDFs, evidence and draft, citing them as `[P#]` markers that the
 server checks against the passages it was sent. It uses **Groq's Free tier only**; there is no paid provider and no paid
@@ -50,6 +50,37 @@ The **AI Chat** tab in the right panel answers questions from the research in th
   uses it to show "AI is off" before you type. It never returns the key or any other setting.
 - Limitation: if `SCHOLARA_AI_TOKEN` is set, the panel cannot send it, so AI requests from the panel are refused
   (the panel says so).
+
+### Grounded answers and citation checks (M4-C)
+
+Every AI answer is split into **statements**, and each statement gets exactly one of four labels:
+
+- **cited**: one sentence with a `[P#]` marker (solid underline).
+- **follows N sentences**: one marker after several sentences (dashed underline). Scholara cannot tell which of them the
+  marker is meant for, so it says so instead of guessing.
+- **AI interpretation**: the model tagged its own reasoning `[AI]`. This is the AI's label, never evidence.
+- **uncited**: plain text. A separate flag, *No citation. May state a fact.*, is added when such a sentence has a number,
+  a quotation or a reporting phrase ("the study found"). It is a prompt to look, not a verdict.
+
+Scholara also compares text, and only text:
+
+- A quotation of four or more words is looked for **word for word** (case, spacing, quote and dash styles ignored) in the
+  cited passage: *Quotation found word-for-word.*, *… in a different sent passage than the one cited.*, or
+  *Quotation not found in sent text.*
+- A number is looked for in the cited passage: *Number found in cited passage.* or *Number not found in cited passage.*
+
+**Matching text or numbers does not show that a statement is correct or that a passage supports it.** Scholara checks that
+words and figures appear in what was sent; it does not judge meaning. References the model wrote itself are marked
+*not checked*.
+
+Click **passage** after a statement to see the cited passage as it was sent, its class (source quotation, captured
+finding, your paraphrase, your note, PDF text, source details, your draft, your selection), and whether the live record has
+changed since. **Research used** lists every passage with its class and marks those that were sent but not cited.
+Opening an evidence record or source from an answer shows **Back to AI Chat**.
+
+Limits: sentence splitting is rule-based (English; a few abbreviations are listed) and a wrong split never changes
+whether a citation is valid; fingerprints (a 53-bit non-cryptographic hash) detect accidental edits only; older answers
+recorded before M4-C show the M4-B view with a note. Details and decisions: `docs/M4-C-plan.md`.
 
 ### Setup
 
@@ -91,8 +122,9 @@ passages, titles or keys.
 ### Tests
 
 All automated tests use the deterministic `MockProvider`: `npm test` needs no key and no network.
-`qa/e2e17-ai-stream.mjs` (streaming) and `qa/e2e18-ai-chat-context.mjs` (the AI Chat tab: context, project boundary,
-citations, report, history, local reply, Stop, rate limits) run in Chrome and WebKit against a server started with
+`qa/e2e17-ai-stream.mjs` (streaming), `qa/e2e18-ai-chat-context.mjs` (the AI Chat tab: context, project boundary,
+citations, report, history, local reply, Stop, rate limits) and `qa/e2e19-ai-grounding.mjs` (statement classes, result chips,
+passage card, way back to the chat) run in Chrome and WebKit against a server started with
 `AI_PROVIDER=mock` (see `qa/README.md`).
 
 ## Learn More

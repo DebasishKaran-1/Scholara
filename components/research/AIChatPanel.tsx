@@ -1,6 +1,6 @@
 "use client";
 import { ArrowUp, Bot, Square } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import AnswerView from "@/components/research/ai/AnswerView";
 import type { ChatLibrary, ChatNav } from "@/components/research/ai/citation-view";
 import { useAiChat, type UseAiChatArgs } from "@/components/research/useAiChat";
@@ -18,6 +18,8 @@ export interface AIChatPanelProps extends UseAiChatArgs {
   selectionText: string;
   library: ChatLibrary;
   nav: ChatNav;
+  /** False while another right-panel tab is shown (the panel stays mounted but hidden). */
+  active?: boolean;
 }
 
 const WELCOME = "Hello. I can help you explore this document and its sources. Ask a question, or choose one of the suggestions below.";
@@ -90,6 +92,13 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   const [scope, setScope] = useState<ChatScope>("document");
   const noticeSeen = useSyncExternalStore(subscribeNotice, readNoticeSeen, () => true);
   const endRef = useRef<HTMLDivElement>(null);
+  // A hidden panel loses its scroll offset: remember it while shown and put it back when the tab returns (M4-C plan 8.6).
+  const listRef = useRef<HTMLDivElement>(null);
+  const savedScroll = useRef(0);
+  const active = p.active !== false;
+  useLayoutEffect(() => {
+    if (active && listRef.current) listRef.current.scrollTop = savedScroll.current;
+  }, [active]);
 
   const pendingText = chat.pending?.answer.text;
   useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [chat.thread.length, pendingText, chat.pending?.answer.phase]);
@@ -115,7 +124,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
+      <div ref={listRef} onScroll={(e) => { if (active) savedScroll.current = e.currentTarget.scrollTop; }} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
         {!noticeSeen && av.state !== "off" && <FirstUseNotice provider={av.state === "available" ? av.status.provider : null} onDismiss={dismissNotice} />}
 
         {!empty && p.documentTitle && (
@@ -155,6 +164,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
               text={m.text}
               citations={m.citations}
               flags={m.flags}
+              statements={m.statements}
               status={m.status}
               error={error}
               report={m.context?.report}
@@ -172,6 +182,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
             text={chat.pending.answer.text}
             citations={chat.pending.answer.citations}
             flags={chat.pending.answer.flags}
+            statements={chat.pending.answer.statements}
             phase={chat.pending.answer.phase}
             stalled={chat.stalled}
             lib={p.library}

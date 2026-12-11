@@ -159,10 +159,17 @@ describe.skipIf(!dbEnabled)("migrations", () => {
       expect(v.rows.length).toBeGreaterThan(0);
       const { migrate } = await import("../../lib/server/db/migrate");
       expect((await migrate(db.ownerUrl, MIGRATIONS)).applied).toEqual([]);
+      const regclass = async (t: string) => (await db.ownerPool.query("select to_regclass($1) as t", [`public.${t}`])).rows[0].t;
       const last = await rollback(db.ownerUrl, MIGRATIONS);
       expect(last).toBe(v.rows.at(-1).version);
-      expect((await db.ownerPool.query("select to_regclass('public.projects') as t")).rows[0].t).toBeNull();
+      expect(await regclass("rate_limits")).toBeNull();
+      expect(await regclass("projects")).not.toBeNull();
       expect((await migrate(db.ownerUrl, MIGRATIONS)).applied).toEqual([last]);
+      // every migration rolls back, newest first, leaving no tables behind
+      for (let i = 0; i < v.rows.length; i++) await rollback(db.ownerUrl, MIGRATIONS);
+      expect(await regclass("projects")).toBeNull();
+      expect(await regclass("users")).toBeNull();
+      expect((await migrate(db.ownerUrl, MIGRATIONS)).applied).toEqual(v.rows.map((r) => r.version));
     } finally {
       await db.drop();
     }

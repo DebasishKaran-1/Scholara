@@ -51,3 +51,11 @@ export function getAuthPool(): Pool {
   return (authPool ??= new Pool({ connectionString: url, max: 5 }));
 }
 export const databaseConfigured = (): boolean => !!process.env.SCHOLARA_DATABASE_URL_APP && !!process.env.SCHOLARA_DATABASE_URL_AUTH;
+
+/** Ends both pools (tests and graceful shutdown). */
+export async function closePools(): Promise<void> {
+  const pools = [appPool, authPool];
+  appPool = undefined;
+  authPool = undefined;
+  await Promise.all(pools.map((p) => p?.end()));
+}

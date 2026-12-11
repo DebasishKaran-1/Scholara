@@ -75,7 +75,8 @@ export default function Workspace() {
     | null
   >(null);
   /** Imported PDFs live in IndexedDB, apart from everything above; this holds their records and reads their bytes on demand. */
-  const pdfLib = usePdfLibrary();
+  const pdfChanged = useRef<() => void>(() => {});
+  const pdfLib = usePdfLibrary(() => pdfChanged.current());
   const [accountOpen, setAccountOpen] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
@@ -232,8 +233,11 @@ export default function Workspace() {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { persist(); setSaveStatus("saved"); }, 400);
   }, [persist]);
-  const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote });
-  useEffect(() => { notifySync.current = sync.notifyChange; }, [sync.notifyChange]);
+  const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote, pdf: pdfLib.syncLocal });
+  useEffect(() => { notifySync.current = sync.notifyChange; pdfChanged.current = sync.notifyChange; }, [sync.notifyChange]);
+  const { syncNow, enabledFor } = sync;
+  const pdfReady = pdfLib.syncLocal !== null;
+  useEffect(() => { if (pdfReady && enabledFor) void syncNow(); }, [pdfReady, enabledFor, syncNow]);
 
   // Flush pending changes when the tab is hidden or closed.
   useEffect(() => {

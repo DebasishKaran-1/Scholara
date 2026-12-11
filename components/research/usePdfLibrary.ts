@@ -4,6 +4,7 @@ import { importPdf, runExtraction, settleInterrupted, type ImportOutcome } from 
 import { leftoverIds } from "@/lib/pdf-lifecycle";
 import { openIndexedDbStore, type PdfStore } from "@/lib/pdf-store";
 import { asEngine, loadPdfjs, PDF_LOAD_OPTIONS } from "@/lib/pdfjs-browser";
+import type { PdfSyncLocal } from "@/lib/store/pdf-sync";
 import type { PdfFile, PdfId, SourceId } from "@/lib/types";
 
 export type PdfLibraryStatus = "loading" | "ready" | "unavailable";
@@ -23,13 +24,17 @@ export interface PdfLibrary {
   cleanLeftovers: () => Promise<boolean>;
   readBytes: (id: PdfId) => Promise<ArrayBuffer | undefined>;
   readPages: (id: PdfId) => Promise<string[] | undefined>;
+  /** What sync needs to read, add and remove files. Null until the store is open. */
+  syncLocal: PdfSyncLocal | null;
 }
 
 /**
  * The PDF library: file records (metadata) held in state, and the bytes and extracted text read from IndexedDB on demand.
  * Opening is asynchronous, so `status` is "loading" first; evidence that points at a PDF is not called "removed" until it is "ready".
  */
-export function usePdfLibrary(): PdfLibrary {
+export function usePdfLibrary(onChanged?: () => void): PdfLibrary {
+  const changed = useRef(onChanged);
+  useEffect(() => { changed.current = onChanged; });
   const [status, setStatus] = useState<PdfLibraryStatus>("loading");
   const [problem, setProblem] = useState<string | null>(null);
   const [files, setFiles] = useState<PdfFile[]>([]);
@@ -117,6 +122,7 @@ export function usePdfLibrary(): PdfLibrary {
       if (out.ok) {
         upsert(out.file);
         void extract(out.file.id); // in the background: the import is already complete and usable
+        changed.current?.();
       }
       return out;
     },
@@ -133,6 +139,7 @@ export function usePdfLibrary(): PdfLibrary {
     }
     setFiles((cur) => cur.filter((f) => f.id !== id));
     void refreshLeftovers();
+    changed.current?.();
     return true;
   }, [refreshLeftovers]);
 
@@ -152,8 +159,26 @@ export function usePdfLibrary(): PdfLibrary {
   const readBytes = useCallback((id: PdfId) => store.current?.getBytes(id) ?? Promise.resolve(undefined), []);
   const readPages = useCallback((id: PdfId) => store.current?.getPages(id) ?? Promise.resolve(undefined), []);
 
+  const syncLocal = useMemo<PdfSyncLocal | null>(
+    () =>
+      status !== "ready" ? null : {
+        list: async () => (await store.current?.listFiles()) ?? [],
+        bytes: async (id) => store.current?.getBytes(id),
+        add: async (file, bytes) => {
+          await store.current?.putFile(file, bytes);
+          if (alive.current) upsert(file);
+          void extract(file.id);
+        },
+        remove: async (id) => {
+          await store.current?.deleteFile(id);
+          if (alive.current) setFiles((cur) => cur.filter((f) => f.id !== id));
+        },
+      },
+    [status, upsert, extract],
+  );
+
   return useMemo(
-    () => ({ status, problem, files, progress, importFile, removeFile, retryExtraction, leftovers, cleanLeftovers, readBytes, readPages }),
-    [status, problem, files, progress, importFile, removeFile, retryExtraction, leftovers, cleanLeftovers, readBytes, readPages],
+    () => ({ status, problem, files, progress, importFile, removeFile, retryExtraction, leftovers, cleanLeftovers, readBytes, readPages, syncLocal }),
+    [status, problem, files, progress, importFile, removeFile, retryExtraction, leftovers, cleanLeftovers, readBytes, readPages, syncLocal],
   );
 }

@@ -3,6 +3,7 @@ import { removeAccount, signIn, signOut, signOutEverywhere, signUp, SESSION_COOK
 import { databaseConfigured, getAuthPool } from "../db/scope";
 import { checkRequest, clearedCookie, clientIp, cookieValue, fail, json, readJson, requireAccount, sessionCookie } from "../http";
 import { hit } from "../rate-limit";
+import { getObjectStore, userPrefix } from "../objects/store";
 
 /** Account route logic (roadmap 3.4, 3.12). The Next.js route files are one-line wrappers so these can be tested without a server. */
 
@@ -94,5 +95,6 @@ export async function handleDeleteAccount(request: Request): Promise<Response> {
   const again = await signIn(pool, s.account.email, password);
   if (!again.ok) return fail(again.error === "locked" ? 429 : 401, again.error, MESSAGE[again.error]);
   await removeAccount(pool, s.account.id);
+  await getObjectStore().deletePrefix(userPrefix(s.account.id)); // the files go with the account
   return json(200, { ok: true }, { "set-cookie": clearedCookie(request) });
 }

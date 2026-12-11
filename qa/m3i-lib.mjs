@@ -48,7 +48,7 @@ export async function seededPage(browser, { state, pdfs = [], viewport = { width
     const tx = db.transaction(["files", "bytes", "text"], "readwrite");
     for (const p of pdfs) {
       const bytes = new Uint8Array(p.bytes).buffer;
-      tx.objectStore("files").put({ id: p.id, sourceId: p.sourceId, filename: p.filename, size: bytes.byteLength, hash: p.id, pageCount: p.pages.length, importedAt: 1, extraction: { status: p.status ?? "done", updatedAt: 1, ...(p.status === "failed" ? { error: "Seeded as failed." } : { pagesWithText: p.pages.length }) } });
+      tx.objectStore("files").put({ id: p.id, sourceId: p.sourceId, filename: p.filename, size: bytes.byteLength, hash: p.hash ?? p.id, pageCount: p.pages.length, importedAt: 1, extraction: { status: p.status ?? "done", updatedAt: 1, ...(p.status === "failed" ? { error: "Seeded as failed." } : { pagesWithText: p.pages.length }) } });
       tx.objectStore("bytes").put(bytes, p.id);
       if ((p.status ?? "done") === "done" && !p.noText) tx.objectStore("text").put(p.pages.map((lines) => lines.join("\n")), p.id);
     }

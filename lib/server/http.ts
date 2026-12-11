@@ -10,9 +10,10 @@ export const json = (status: number, body: unknown, headers: Record<string, stri
 export const fail = (status: number, code: string, message: string, extra: Record<string, string> = {}): Response => json(status, { error: { code, message } }, extra);
 
 /** Refuses requests made by other websites (same rule as the AI route) and anything that is not JSON when a body is expected. */
-export function checkRequest(request: Request, opts: { body?: boolean } = {}): Response | null {
+export function checkRequest(request: Request, opts: { body?: boolean; type?: string } = {}): Response | null {
   const h = request.headers;
   if (opts.body && !/^application\/json\b/i.test(h.get("content-type") ?? "")) return fail(415, "bad_request", "Requests must be JSON.");
+  if (opts.type && !h.get("content-type")?.toLowerCase().startsWith(opts.type)) return fail(415, "bad_request", `Requests must be ${opts.type}.`);
   const site = h.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") return fail(403, "forbidden", "Requests from other websites are not accepted.");
   const origin = h.get("origin");

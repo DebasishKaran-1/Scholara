@@ -10,6 +10,17 @@ export interface CloudAccount {
 export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null };
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
 
+async function raw<T>(path: string, init: { method: string; body?: BodyInit; type?: string; as: "json" | "bytes" }): Promise<ApiResult<T>> {
+  try {
+    const r = await fetch(path, { method: init.method, credentials: "same-origin", headers: init.type ? { "content-type": init.type } : undefined, body: init.body });
+    if (r.ok) return { ok: true, value: (init.as === "bytes" ? await r.arrayBuffer() : await r.json().catch(() => null)) as T };
+    const data = await r.json().catch(() => null);
+    return { ok: false, status: r.status, code: data?.error?.code ?? "error", message: data?.error?.message ?? "The request failed." };
+  } catch {
+    return { ok: false, status: 0, code: "network", message: "The server could not be reached." };
+  }
+}
+
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<ApiResult<T>> {
   try {
     const r = await fetch(path, { method: init?.method ?? "GET", credentials: "same-origin", headers: init?.body !== undefined ? { "content-type": "application/json" } : undefined, body: init?.body !== undefined ? JSON.stringify(init.body) : undefined });
@@ -33,6 +44,14 @@ export const cloud = {
   undoImport: (batchId: string) => call<{ removed: Record<keyof WireLibrary, number> }>("/api/import/undo", { method: "POST", body: { batchId } }),
   push: (library: WireLibrary) => call<PushResult>("/api/sync/push", { method: "POST", body: library }),
   pull: (cursor = 0) => call<PullResult>(`/api/sync/pull?cursor=${cursor}`),
+};
+
+export const filesApi = {
+  list: () => call<{ files: import("./pdf-sync").ServerPdf[]; usedBytes: number; quotaBytes: number }>("/api/files"),
+  pushMeta: (lib: Pick<WireLibrary, "pdfFiles">) => call<PushResult>("/api/sync/push", { method: "POST", body: lib }),
+  upload: (id: string, bytes: ArrayBuffer) => raw<unknown>(`/api/files/${encodeURIComponent(id)}`, { method: "PUT", body: bytes, type: "application/pdf", as: "json" }),
+  download: (id: string) => raw<ArrayBuffer>(`/api/files/${encodeURIComponent(id)}`, { method: "GET", as: "bytes" }),
+  remove: (id: string) => call<unknown>(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
 export const newBatchId = (): string => `batch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

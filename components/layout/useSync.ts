@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cloud } from "@/lib/store/cloud-client";
+import { cloud, filesApi } from "@/lib/store/cloud-client";
 import type { LocalLibrary } from "@/lib/store/cloud";
 import { syncOnce, type SyncApi } from "@/lib/store/sync-engine";
 import { emptySyncState, type SyncState } from "@/lib/store/sync";
+import { syncPdfs, type PdfSyncLocal } from "@/lib/store/pdf-sync";
+import { sha256Hex } from "@/lib/pdf-import";
 
 /**
  * Background sync (M6-D). Off until the user turns it on in Account and backup. While on: syncs at start, a few seconds after the
@@ -14,6 +16,7 @@ import { emptySyncState, type SyncState } from "@/lib/store/sync";
 export type SyncStatus = "off" | "syncing" | "synced" | "offline" | "failed" | "unauthorized";
 export const SYNC_ACCOUNT_KEY = "scholara:sync:account";
 const stateKey = (id: string) => `scholara:sync:state:${id}`;
+const pdfKey = (id: string) => `scholara:sync:pdfs:${id}`;
 
 const api: SyncApi = { pull: (c) => cloud.pull(c), push: (l) => cloud.push(l) };
 
@@ -21,6 +24,8 @@ interface Host {
   getLibrary: () => LocalLibrary;
   applyLibrary: (next: LocalLibrary, info: { changedDocuments: string[]; conflictedCopies: { id: string; copyId: string }[] }) => void;
   onConflicts?: (n: number) => void;
+  /** The device's PDF store, once open. Files are synced after the library. */
+  pdf?: PdfSyncLocal | null;
 }
 
 export function useSync(host: Host) {
@@ -63,11 +68,23 @@ export function useSync(host: Host) {
         now: () => Date.now(),
       });
       if (idRef.current !== id) return; // sync was turned off meanwhile
+      let pdfNote = "";
+      if (outcome.ok && hostRef.current.pdf) {
+        let known: Record<string, string> = {};
+        try { known = JSON.parse(window.localStorage.getItem(pdfKey(id)) ?? "{}"); } catch { /* start again */ }
+        const r = await syncPdfs({ ...filesApi }, hostRef.current.pdf, known, sha256Hex, Date.now());
+        if (idRef.current !== id) return;
+        try { window.localStorage.setItem(pdfKey(id), JSON.stringify(r.known)); } catch { /* storage full */ }
+        if (r.offline) { setStatus("offline"); setMessage("The server could not be reached while syncing files."); retry.current = setTimeout(() => void runRef.current(), 15_000); return; }
+        if (r.unauthorized) { setStatus("unauthorized"); setMessage("Your session has ended. Sign in again to keep syncing."); return; }
+        pdfNote = r.problems.join(" ");
+        if (r.downloaded) pdfNote = `${r.downloaded} PDF file(s) arrived from your account. ${pdfNote}`.trim();
+      }
       if (outcome.ok) {
         failures.current = 0;
         setStatus("synced");
         setLastSyncAt(Date.now());
-        setMessage(outcome.conflictedCopies ? `${outcome.conflictedCopies} document(s) were edited on two devices. Both versions were kept; look for “(conflicted copy)”.` : "");
+        setMessage(`${outcome.conflictedCopies ? `${outcome.conflictedCopies} document(s) were edited on two devices. Both versions were kept; look for “(conflicted copy)”. ` : ""}${pdfNote}`.trim());
         if (outcome.conflictedCopies) hostRef.current.onConflicts?.(outcome.conflictedCopies);
       } else {
         failures.current++;
@@ -121,7 +138,7 @@ export function useSync(host: Host) {
   const disable = useCallback(() => {
     const id = idRef.current;
     window.localStorage.removeItem(SYNC_ACCOUNT_KEY);
-    if (id) window.localStorage.removeItem(stateKey(id));
+    if (id) { window.localStorage.removeItem(stateKey(id)); window.localStorage.removeItem(pdfKey(id)); }
     idRef.current = null;
     clearTimeout(retry.current);
     clearTimeout(debounce.current);

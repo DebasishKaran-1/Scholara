@@ -45,3 +45,17 @@ Opt-in per device: Account and backup → "Keep this device in sync". Core rules
   not in the default matrix).
 - Limits: a pull returns everything since the cursor in one response; PDF files are not synced; two devices that rename the same
   non-document record resolve by timestamp (clock skew can pick the older edit).
+
+## PDF storage (M6-E)
+Bytes live in an `ObjectStore` (`lib/server/objects/store.ts`; the only implementation is a directory, `SCHOLARA_OBJECT_DIR`, default
+`.local/objects`, so nothing paid). Keys are `u/<user id>/pdf/<file id>`, built server-side from the session and a validated id.
+- Routes: `GET /api/files` (list, usage, allowance), `PUT|GET|DELETE /api/files/<id>`. A file's record is pushed first (normal sync);
+  the upload must match the record's size and SHA-256 and look like a PDF; downloads are attachments with `nosniff` and a sandbox
+  CSP. Allowance per account: `SCHOLARA_USER_QUOTA_MB` (default 500). Account deletion removes the account's directory.
+- Client (`lib/store/pdf-sync.ts`): runs after each library sync. Upload what exists only here, download what exists only there
+  (verified by SHA-256 before it is stored), delete on one side only what was seen on both, never delete something never synced.
+  A receiving device reads the text itself, so text always matches the bytes. Evidence keeps pointing at the same file id and page.
+- Tests: `tests/db/files.test.ts` (9, isolation, hash/size/type, quota, traversal, deletion, account deletion), `tests/pdf-sync.test.ts`
+  (8), `qa/e2e25-pdf-sync.mjs` (two browsers, with a database; skips otherwise).
+- Limits: whole-file requests (50 MB cap, held in memory); no resumable uploads; if a device's browser cannot compute SHA-256
+  (non-HTTPS, non-localhost) its uploads are refused by the hash check and stay local; extracted text is not uploaded.

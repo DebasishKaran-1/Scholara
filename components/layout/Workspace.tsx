@@ -7,6 +7,8 @@ import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
 import EditorToolbar from "@/components/editor/EditorToolbar";
 import AccountDialog from "@/components/layout/AccountDialog";
+import { useSync } from "@/components/layout/useSync";
+import type { LocalLibrary } from "@/lib/store/cloud";
 import { AiAssisted, aiPassages, clearAiAssisted, insertAiContent } from "@/components/editor/ai-assisted";
 import { insertCitation } from "@/components/editor/insert-citation";
 import { Citation, citationData, citationPos, GhostAutocomplete, refreshCitations } from "@/components/editor/extensions";
@@ -75,6 +77,7 @@ export default function Workspace() {
   /** Imported PDFs live in IndexedDB, apart from everything above; this holds their records and reads their bytes on demand. */
   const pdfLib = usePdfLibrary();
   const [accountOpen, setAccountOpen] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
   const [reader, setReader] = useState<{ fileId: string; page: number; excerpt?: string; query?: string; match?: { page: number; index: number } } | null>(null);
   const [readerNotice, setReaderNotice] = useState("");
@@ -161,8 +164,10 @@ export default function Workspace() {
   }, []);
 
   /** Debounced autosave. Always reads the latest state when the timer fires, never a stale closure. */
+  const notifySync = useRef<() => void>(() => {});
   const scheduleSave = useCallback(() => {
     dirty.current = true;
+    notifySync.current();
     setSaveStatus("unsaved");
     clearTimeout(saveTimer.current);
     clearTimeout(settleTimer.current);
@@ -190,6 +195,45 @@ export default function Workspace() {
     persist();
     dirty.current = false;
   }, [persist]);
+
+  /**
+   * Puts a merged library (from sync) into the workspace. Runs synchronously from the sync step that read the library, so edits typed
+   * meanwhile are never overwritten: the merge keeps local text unless the server's differs and the local copy was unchanged.
+   */
+  const applyRemote = useCallback((next: LocalLibrary, info: { changedDocuments: string[] }) => {
+    const docs = next.projects.flatMap((p) => p.documents);
+    const ids = new Set(docs.map((d) => d.id));
+    const html = { ...htmlRef.current };
+    let reload = false;
+    for (const d of docs) {
+      if (info.changedDocuments.includes(d.id) || html[d.id] === undefined) {
+        html[d.id] = d.content;
+        touched.current[d.id] = d.updatedAt;
+        if (d.id === loadedDoc.current) { loadedDoc.current = null; reload = true; }
+      }
+    }
+    for (const id of Object.keys(html)) if (!ids.has(id)) { delete html[id]; delete touched.current[id]; if (id === loadedDoc.current) { loadedDoc.current = null; reload = true; } }
+    htmlRef.current = html;
+    setHtmlByDoc(html);
+    latest.current = { ...latest.current, projects: next.projects, sources: next.sources, attachments: next.attachments, evidence: next.evidence, evidenceLinks: next.evidenceLinks };
+    setProjects(next.projects);
+    setSources(next.sources);
+    setAttachments(next.attachments);
+    setEvidence(next.evidence);
+    setEvidenceLinks(next.evidenceLinks);
+    const activeId = latest.current.activeDocId;
+    if (activeId && !ids.has(activeId)) {
+      const fallback = next.projects.find((p) => p.id === latest.current.activeProjectId)?.documents[0] ?? docs[0];
+      setActiveDocId(fallback?.id ?? null);
+      if (fallback) setActiveProjectId(fallback.projectId);
+    }
+    if (reload) setReloadNonce((n) => n + 1);
+    dirty.current = true;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => { persist(); setSaveStatus("saved"); }, 400);
+  }, [persist]);
+  const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote });
+  useEffect(() => { notifySync.current = sync.notifyChange; }, [sync.notifyChange]);
 
   // Flush pending changes when the tab is hidden or closed.
   useEffect(() => {
@@ -285,7 +329,7 @@ export default function Workspace() {
       setTimeout(() => editor.commands.focus("start"), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, activeDoc?.id, nav]);
+  }, [editor, activeDoc?.id, nav, reloadNonce]);
 
   // Editing a source repaints every citation of it. The document itself is not touched.
   useEffect(() => {
@@ -817,6 +861,7 @@ export default function Workspace() {
           projectName={nav === "writing" ? activeProject.name : "Scholara"}
           title={nav === "writing" ? (activeDoc?.title ?? "No document") : { home: "Home", library: "Library", highlights: "Highlights", insights: "Insights", writing: "" }[nav]}
           saveStatus={saveStatus}
+          sync={{ status: sync.status, message: sync.message, onClick: () => (sync.status === "unauthorized" ? setAccountOpen(true) : void sync.syncNow()) }}
           autocomplete={autocomplete}
           onToggleAutocomplete={() => setAutocomplete((a) => !a)}
           leftCollapsed={leftCollapsed}
@@ -960,7 +1005,7 @@ export default function Workspace() {
         />
       )}
 
-      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} />}
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} sync={sync} />}
       {importDialog && (
         <PdfImportDialog
           sources={liveSources}

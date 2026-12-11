@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cloud, newBatchId, type CloudAccount, type Me } from "@/lib/store/cloud-client";
 import { localCounts, localToWire, mergeCloudIntoLocal, type LocalLibrary } from "@/lib/store/cloud";
+import type { SyncController } from "@/components/layout/useSync";
 import { emptyWire, type ImportReport, type WireLibrary } from "@/lib/sync/wire";
 
 /**
@@ -18,6 +19,7 @@ interface Props {
   getLibrary: () => LocalLibrary;
   /** Saves pending edits and stops autosave from overwriting what is written next. */
   prepareRestore: () => void;
+  sync: SyncController;
 }
 
 const download = (name: string, text: string, type = "application/json") => {
@@ -30,7 +32,7 @@ const download = (name: string, text: string, type = "application/json") => {
 };
 const fmt = (n: { projects?: number; documents?: number; sources?: number; evidence?: number }) => `${n.projects ?? 0} projects, ${n.documents ?? 0} documents, ${n.sources ?? 0} sources, ${n.evidence ?? 0} evidence records`;
 
-export default function AccountDialog({ onClose, getLibrary, prepareRestore }: Props) {
+export default function AccountDialog({ onClose, getLibrary, prepareRestore, sync }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -138,6 +140,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore }: P
     const r = await cloud.deleteAccount(deletePassword);
     setBusy(false);
     if (!r.ok) return setError(r.message);
+    sync.disable();
     setConfirm(null);
     setDeletePassword("");
     setReport(null);
@@ -193,6 +196,13 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore }: P
               <button type="button" data-backup-up disabled={busy} onClick={backUp} className={primary}>Back up this library to my account</button>
               <button type="button" data-restore-down disabled={busy} onClick={() => setConfirm("restore")} className={btn}>Add my account&apos;s library to this device…</button>
             </div>
+            <label className="flex items-start gap-2 rounded-md border border-line bg-bg p-2 text-[12px] text-fg">
+              <input type="checkbox" data-sync-toggle checked={sync.enabledFor === account.id} onChange={(e) => (e.target.checked ? sync.enable(account.id) : sync.disable())} className="mt-0.5" />
+              <span>Keep this device in sync with my account
+                <span className="block text-[11px] leading-relaxed text-muted">Changes upload automatically and changes from your other devices arrive here. If the same document is edited in two places, both versions are kept. Works offline and catches up later. Your local library is never deleted.</span>
+                {sync.enabledFor === account.id && <span data-sync-line className="mt-1 block text-[11px] text-muted">{sync.status === "synced" ? `Synced${sync.lastSyncAt ? ` at ${new Date(sync.lastSyncAt).toLocaleTimeString()}` : ""}.` : sync.status === "syncing" ? "Syncing…" : sync.message || sync.status}</span>}
+              </span>
+            </label>
             <p className="text-[11px] leading-relaxed text-muted">Backing up first downloads a backup file, then copies your records to your account with their ids unchanged. Repeating it changes nothing. PDF files are not uploaded yet.</p>
             {report && (
               <div data-backup-report role="status" className="rounded-md border border-line bg-bg p-2 text-[11px] leading-relaxed text-muted">
@@ -211,8 +221,8 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore }: P
             )}
             <div className="flex flex-wrap gap-3 text-[12px]">
               <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Download my account data</a>
-              <button type="button" onClick={async () => { await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
-              <button type="button" onClick={async () => { await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
+              <button type="button" onClick={async () => { sync.disable(); await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
+              <button type="button" onClick={async () => { sync.disable(); await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
               <button type="button" onClick={() => setConfirm("delete")} className="text-red-300 underline hover:text-red-200">Delete my account…</button>
             </div>
           </section>

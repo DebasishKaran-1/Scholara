@@ -29,3 +29,19 @@ database suites; plain `npm test` skips them.
 - Deleting a record locally is not propagated by the one-off merge.
 - Known limit: row-level security relies on a per-transaction setting; a SQL-injection bug in the DAL could change it. The DAL is
   parameterised only.
+
+## Continuous sync (M6-D client)
+Opt-in per device: Account and backup → "Keep this device in sync". Core rules are in `lib/store/sync.ts` (pure) and
+`lib/store/sync-engine.ts`; the React side is `components/layout/useSync.ts`, with the header indicator in `EditorHeader`.
+- Change detection by content fingerprint against the last agreed state; deletions are sent as tombstones.
+- Remote edit + unchanged local → take it. Both edited the same document → the remote text is kept as a "(conflicted copy)" and the
+  local text is pushed on top; no text is lost, nothing is overwritten silently. Other records: later `updatedAt` wins. An edit
+  beats a deletion.
+- The read-merge-write of the library is one synchronous step, so typing during a request is never overwritten.
+- Statuses: Syncing, Synced, Offline, Sync failed · Retry, Sign in to sync. Retries back off to 5 minutes; reconnecting, returning to the
+  tab, and a minute timer all trigger a pass; edits trigger one after 3 seconds of quiet.
+- Tests: `tests/sync-core.test.ts` (pure), `tests/db/sync.test.ts` (two devices on a real database, including offline, in-flight edit,
+  conflict, deletion vs edit, isolation, chunking), `qa/e2e24-sync.mjs` (two browsers on one account; needs a database, skips otherwise,
+  not in the default matrix).
+- Limits: a pull returns everything since the cursor in one response; PDF files are not synced; two devices that rename the same
+  non-document record resolve by timestamp (clock skew can pick the older edit).

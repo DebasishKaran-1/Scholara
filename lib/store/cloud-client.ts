@@ -1,4 +1,4 @@
-import type { ImportReport, PullResult, WireLibrary } from "../sync/wire";
+import type { ImportReport, PullResult, PushResult, WireLibrary } from "../sync/wire";
 
 /** Browser-side calls to the account and library routes. Same-origin, JSON, cookies only; no token is ever held by page scripts. */
 
@@ -31,6 +31,7 @@ export const cloud = {
   counts: () => call<{ counts: Record<keyof WireLibrary, number> }>("/api/sync/counts"),
   importBatch: (batchId: string, library: WireLibrary) => call<{ report: ImportReport; counts: Record<keyof WireLibrary, number> }>("/api/import/batch", { method: "POST", body: { batchId, library } }),
   undoImport: (batchId: string) => call<{ removed: Record<keyof WireLibrary, number> }>("/api/import/undo", { method: "POST", body: { batchId } }),
+  push: (library: WireLibrary) => call<PushResult>("/api/sync/push", { method: "POST", body: library }),
   pull: (cursor = 0) => call<PullResult>(`/api/sync/pull?cursor=${cursor}`),
 };
 

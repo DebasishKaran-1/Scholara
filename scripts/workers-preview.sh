@@ -11,8 +11,10 @@ OUT="$ROOT/.local/workers-preview"
 case "$1" in
   build)
     mkdir -p "$OUT"
-    rsync -a --delete --exclude node_modules --exclude .next --exclude .open-next --exclude .local --exclude .git --exclude qa --exclude test-results --exclude .dev.vars "$ROOT/" "$OUT/"
+    rsync -a --delete --exclude node_modules --exclude .next --exclude .open-next --exclude .local --exclude .git --exclude qa --exclude test-results --exclude .dev.vars --exclude '.env*' --exclude wrangler.log "$ROOT/" "$OUT/"
     cd "$OUT"
+    # never carry local settings or secrets into the copy that gets deployed
+    ls -A | grep -E "^\.env|^\.dev\.vars" && { echo "refusing: env files present in the copy"; exit 1; } || true
     npm install --no-audit --no-fund >/dev/null
     npm install -D @opennextjs/cloudflare wrangler --no-audit --no-fund >/dev/null
     cat > wrangler.jsonc <<'JSON'

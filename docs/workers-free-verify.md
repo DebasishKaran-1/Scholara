@@ -27,7 +27,7 @@ Then build the two application URLs from Neon's **pooled** host (the one with `-
 `postgres://scholara_app:<APP_PASSWORD>@<pooled-host>/<dbname>?sslmode=require` and the same with `scholara_auth` / `<AUTH_PASSWORD>`.
 (Not verified: the migrations on Neon's non-superuser owner, and the app's TLS connection to Neon from a Worker. My local tests used a local, non-TLS Postgres. If the migration or the first sign-up fails, send me the error.)
 
-**C. Build and deploy the test Worker.**
+**C. Build and deploy the test Worker.** (Local `.env*` files are excluded from the copy, and the build refuses to continue if one is present, so none of your local settings reach the Worker.)
 ```
 scripts/workers-preview.sh build
 cd .local/workers-preview
@@ -50,10 +50,12 @@ npx wrangler secret put SCHOLARA_APP_URL          # value: your workers.dev addr
 ```
 npx wrangler tail --format json | tee ../tail.jsonl
 ```
-In a browser on the workers.dev address, do this in order: sign up; sign out; sign in; create a project and a document and type a little; turn on sync (Settings → Account) and wait until it says Synced; open the AI panel and ask one question (a real Groq answer); import one PDF; refresh the page. Stop `tail` with Ctrl-C, then from the project root:
+In a browser on the workers.dev address, do this in order: sign up; sign out; **sign in with a deliberately wrong password once** (it must say the email or password is wrong); sign in correctly; create a project and a document and type a little; turn on sync (Settings → Account) and wait until it says Synced; open the AI panel and ask one question (a real Groq answer); import one PDF; refresh the page. Stop `tail` with Ctrl-C, then from the project root:
 ```
 node scripts/summarize-tail.mjs .local/tail.jsonl
 ```
+
+**Confirm the plan.** In the Cloudflare dashboard open Workers & Pages → Plans (or Billing) and check it says **Workers Free** with no payment method on file and no paid subscription. Send me a screenshot or the words shown. `npx wrangler whoami` shows the account only, not the plan.
 
 **F. Send me:** (1) the output of that command, (2) any red error text from the browser, (3) from the Cloudflare dashboard, Workers & Pages → scholara → Metrics, the **CPU time p50 and p99** numbers and the count of "Exceeded CPU" errors (this is the authoritative number if the tail does not report CPU), (4) the first error if migration, sign-up or sign-in fails.
 A pass means no `exceededCpu` outcomes and no CPU-limit errors across those actions.

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import AnswerView from "@/components/research/ai/AnswerView";
 import AiAssistedList from "@/components/research/ai/AiAssistedList";
 import EvidenceFinder from "@/components/research/ai/EvidenceFinder";
+import SavedConversations from "@/components/research/ai/SavedConversations";
 import SemanticToggle from "@/components/research/ai/SemanticToggle";
 import SynthesisComposer from "@/components/research/ai/SynthesisComposer";
 import type { WriteTools } from "@/components/research/ai/write-tools";
@@ -164,6 +165,9 @@ export default function AIChatPanel(p: AIChatPanelProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div ref={listRef} onScroll={(e) => { if (active) savedScroll.current = e.currentTarget.scrollTop; }} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
         <SemanticToggle />
+        {chat.persistence.enabled && (
+          <SavedConversations state={chat.persistence.state} history={chat.persistence.history} activeId={chat.activeConversationId} busy={chat.busy} onOpenList={chat.persistence.loadHistory} onOpen={chat.persistence.openConversation} onRetry={chat.persistence.retry} />
+        )}
         {p.documentId && <AiAssistedList key={p.documentId} write={p.write} version={writes} />}
         {!noticeSeen && av.state !== "off" && <FirstUseNotice provider={av.state === "available" ? av.status.provider : null} onDismiss={dismissNotice} />}
 

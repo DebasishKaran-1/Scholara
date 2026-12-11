@@ -59,3 +59,22 @@ Bytes live in an `ObjectStore` (`lib/server/objects/store.ts`; the only implemen
   (8), `qa/e2e25-pdf-sync.mjs` (two browsers, with a database; skips otherwise).
 - Limits: whole-file requests (50 MB cap, held in memory); no resumable uploads; if a device's browser cannot compute SHA-256
   (non-HTTPS, non-localhost) its uploads are refused by the hash check and stay local; extracted text is not uploaded.
+
+## Account-backed AI conversations (M6-F)
+Opt-in, **separate from library sync** (a conversation can contain excerpts of documents and sources): Account and backup →
+"Save my AI conversations to my account". Off by default; nothing is stored while off.
+- Server: `conversations` / `messages` tables (message body = the app's own `StoredMessage` JSON, validated with the same
+  `validMessage` the app uses), routes under `/api/conversations`, owner-only, same-origin, rate-limited. Limits: 2000 conversations,
+  500 messages each, 64 KB per message, 50 MB total. Restored messages are byte-for-byte what was stored, including the citation and
+  statement snapshots, the context report (what was sent), and synthesis sections.
+- Client: the in-memory store stays the source of truth on the page; with saving on, `createPersistentStore` queues each write in
+  order and retries with backoff (offline-safe); a 401 pauses it; a write the server will never accept is dropped and counted. The
+  queue is in memory only, so conversation text is not written to browser storage. Opening a document restores its latest saved
+  conversation; "Earlier conversations about this document" lists and reopens the others.
+- Account export includes the conversations. Deleting the account removes them.
+- Tests: `tests/db/conversations.test.ts` (9), `tests/ai-persistent-store.test.ts` (7), `qa/e2e26-ai-persist.mjs` (needs a database and
+  `AI_PROVIDER=mock`).
+- QA note: sign-ups are limited to 10 per hour per address by the persistent rate limiter; when running the database e2e suites
+  repeatedly, clear it: `psql "$(scripts/dev-postgres.sh url)" -c "delete from rate_limits"`.
+- Limits: a conversation edited on two devices at once is not merged (each device appends; messages are keyed by id, so both
+  sets of messages end up in it, ordered by arrival); no per-conversation delete button in the UI yet (the API supports it).

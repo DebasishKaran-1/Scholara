@@ -356,7 +356,7 @@ function validContext(v: unknown): boolean {
   return isObj(r) && Array.isArray(r.sent) && r.sent.every(validPassage) && isNum(r.omitted) && isNum(r.historyTurns) && isObj(r.skipped) && optInt(r.promptVersion) && validRetrieval(r.retrievalNote);
 }
 
-function validMessage(v: unknown): v is StoredMessage {
+export function validMessage(v: unknown): v is StoredMessage {
   if (!isObj(v)) return false;
   if (!isStr(v.id) || (v.role !== "user" && v.role !== "assistant") || !isStr(v.text) || !STATUSES.has(v.status as string) || !isNum(v.createdAt)) return false;
   if (v.origin !== undefined && v.origin !== "ai" && v.origin !== "local") return false;

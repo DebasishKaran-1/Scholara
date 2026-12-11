@@ -1,4 +1,5 @@
 import "server-only";
+import { exportConversations } from "../dal/conversations";
 import { importLibrary, liveCounts, pull, push, undoImport } from "../dal/library";
 import { getAppPool, getAuthPool, withUser } from "../db/scope";
 import { checkRequest, fail, json, readJson, requireAccount } from "../http";
@@ -85,8 +86,8 @@ export async function handleExport(request: Request): Promise<Response> {
   if (denied) return denied;
   const s = await requireAccount(request);
   if (s instanceof Response) return s;
-  const all = await withUser(getAppPool(), s.account.id, (db) => pull(db, 0));
+  const { all, conversations } = await withUser(getAppPool(), s.account.id, async (db) => ({ all: await pull(db, 0), conversations: await exportConversations(db) }));
   const live = <T extends { deletedAt?: number }>(l: T[]) => l.filter((x) => x.deletedAt === undefined);
-  const out = { exportedAt: Date.now(), format: "scholara-export-1", account: { email: s.account.email }, library: { ...all, projects: live(all.projects), documents: live(all.documents), sources: live(all.sources), attachments: live(all.attachments), evidence: live(all.evidence), evidenceLinks: live(all.evidenceLinks), pdfFiles: live(all.pdfFiles) } };
+  const out = { exportedAt: Date.now(), format: "scholara-export-1", account: { email: s.account.email }, conversations: { format: "scholara-ai-conversations", schemaVersion: 1, conversations }, library: { ...all, projects: live(all.projects), documents: live(all.documents), sources: live(all.sources), attachments: live(all.attachments), evidence: live(all.evidence), evidenceLinks: live(all.evidenceLinks), pdfFiles: live(all.pdfFiles) } };
   return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="scholara-export.json"', "cache-control": "no-store" } });
 }

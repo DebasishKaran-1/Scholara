@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { cloud, newBatchId, type CloudAccount, type Me } from "@/lib/store/cloud-client";
 import { localCounts, localToWire, mergeCloudIntoLocal, type LocalLibrary } from "@/lib/store/cloud";
 import type { SyncController } from "@/components/layout/useSync";
+import { getPersistAccount, setPersistAccount } from "@/lib/ai/client/persist-flag";
 import { emptyWire, type ImportReport, type WireLibrary } from "@/lib/sync/wire";
 
 /**
@@ -41,6 +42,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [report, setReport] = useState<{ batchId: string; report: ImportReport; cloud: Record<string, number>; undone?: boolean } | null>(null);
+  const [persistId, setPersistId] = useState<string | null>(() => getPersistAccount());
   const [confirm, setConfirm] = useState<"restore" | "delete" | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -141,6 +143,8 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     setBusy(false);
     if (!r.ok) return setError(r.message);
     sync.disable();
+    setPersistAccount(null);
+    setPersistId(null);
     setConfirm(null);
     setDeletePassword("");
     setReport(null);
@@ -203,6 +207,12 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
                 {sync.enabledFor === account.id && <span data-sync-line className="mt-1 block text-[11px] text-muted">{sync.status === "synced" ? `Synced${sync.lastSyncAt ? ` at ${new Date(sync.lastSyncAt).toLocaleTimeString()}` : ""}.` : sync.status === "syncing" ? "Syncing…" : sync.message || sync.status}</span>}
               </span>
             </label>
+            <label className="flex items-start gap-2 rounded-md border border-line bg-bg p-2 text-[12px] text-fg">
+              <input type="checkbox" data-persist-toggle checked={persistId === account.id} onChange={(e) => { const id = e.target.checked ? account.id : null; setPersistAccount(id); setPersistId(id); }} className="mt-0.5" />
+              <span>Save my AI conversations to my account
+                <span className="block text-[11px] leading-relaxed text-muted">Off by default, and separate from library sync, because a conversation can contain excerpts of your documents and sources. When on, new messages are saved to your account and the latest conversation of a document comes back after a refresh or on another device. Turning it off stops saving; conversations already saved stay until you delete them or your account.</span>
+              </span>
+            </label>
             <p className="text-[11px] leading-relaxed text-muted">Backing up first downloads a backup file, then copies your records to your account with their ids unchanged. Repeating it changes nothing. PDF files are not uploaded yet.</p>
             {report && (
               <div data-backup-report role="status" className="rounded-md border border-line bg-bg p-2 text-[11px] leading-relaxed text-muted">
@@ -221,8 +231,8 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
             )}
             <div className="flex flex-wrap gap-3 text-[12px]">
               <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Download my account data</a>
-              <button type="button" onClick={async () => { sync.disable(); await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
-              <button type="button" onClick={async () => { sync.disable(); await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
+              <button type="button" onClick={async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
+              <button type="button" onClick={async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
               <button type="button" onClick={() => setConfirm("delete")} className="text-red-300 underline hover:text-red-200">Delete my account…</button>
             </div>
           </section>

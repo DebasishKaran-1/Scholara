@@ -1,11 +1,14 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DEFAULT_BUDGET } from "@/lib/ai/budget";
 import { fetchAiStatus, streamChat } from "@/lib/ai/client/chat-client";
 import { toStoredMessage } from "@/lib/ai/client/chat-state";
 import { getSemanticRanker } from "@/components/research/semantic";
 import { askContext, type PendingAnswer, runTurn, type ThreadEntry, type TurnDeps } from "@/lib/ai/client/run-turn";
-import { ConversationStoreError, createMemoryConversationStore } from "@/lib/ai/conversation";
+import { ConversationStoreError, createMemoryConversationStore, type ConversationSummary } from "@/lib/ai/conversation";
+import { createPersistentStore, type PersistState } from "@/lib/ai/client/persistent-store";
+import { getPersistAccount, getPersistServerSnapshot, subscribePersist } from "@/lib/ai/client/persist-flag";
+import { remoteConversations } from "@/lib/ai/client/remote-conversations";
 import type { PdfLibraryState } from "@/lib/ai/research-context";
 import { SYNTHESIS_PROMPT_VERSION } from "@/lib/ai/prompt";
 import { synthesisContext, selectionKey, synthesisLocalReplyText } from "@/lib/ai/synthesis/context";
@@ -16,7 +19,9 @@ import type { AiStatus, ChatScope } from "@/lib/ai/types";
 /**
  * State and actions of the AI Chat panel (M4-B).
  *
- * - One conversation per document (B-D1), in the in-memory ConversationStore (A6; lost on reload, persistence is M4-C).
+ * - One conversation per document (B-D1), in the in-memory ConversationStore (A6). Lost on reload unless the user has switched on
+ *   "save AI conversations to my account" (M6-F): then every write is also queued to the account and the latest conversation of a
+ *   document is restored when it is opened.
  * - Context is built from scratch for every question, at the moment it is sent, from the getters (no cache, §6).
  * - One request at a time (free tier). No automatic retries. A rate limit starts a countdown.
  * - A question with nothing to send is answered locally by Scholara, without calling the AI (B-D3).
@@ -51,7 +56,15 @@ export function useAiChat(args: UseAiChatArgs) {
     argsRef.current = args;
   });
 
-  const [store] = useState(() => createMemoryConversationStore());
+  const persistAccount = useSyncExternalStore(subscribePersist, getPersistAccount, getPersistServerSnapshot);
+  const persistOn = persistAccount !== null;
+  const [pstate, setPstate] = useState<PersistState>({ pending: 0, rejected: 0, paused: null, lastError: "" });
+  const [store] = useState(() =>
+    createPersistentStore({ memory: createMemoryConversationStore(), remote: remoteConversations, enabled: () => getPersistAccount() !== null, onState: setPstate }),
+  );
+  /** Documents where the user started a new conversation this session: not auto-restored again. */
+  const freshDocs = useRef(new Set<string>());
+  const [history, setHistory] = useState<ConversationSummary[]>([]);
   /** documentId → the conversation shown for it. */
   const convOf = useRef(new Map<string, string>());
   /** The same map, as state, for rendering. */
@@ -99,6 +112,39 @@ export function useAiChat(args: UseAiChatArgs) {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const appendEntry = useCallback((convId: string, entry: ThreadEntry) => setThreads((t) => ({ ...t, [convId]: [...(t[convId] ?? []), entry] })), []);
+
+  /** Shows a conversation (already in memory) for a document. */
+  const showConversation = useCallback((documentId: string, conv: { id: string; messages: import("@/lib/ai/conversation").StoredMessage[] }) => {
+    convOf.current.set(documentId, conv.id);
+    setConvView((v) => ({ ...v, [documentId]: conv.id }));
+    setThreads((t) => ({ ...t, [conv.id]: conv.messages.map((message) => ({ message })) }));
+  }, []);
+
+  // Switching saving on uploads what is already on screen; switching it off forgets queued writes.
+  const wasOn = useRef(false);
+  useEffect(() => {
+    if (persistOn && !wasOn.current) void store.uploadExisting();
+    if (!persistOn && wasOn.current) { store.clearQueue(); setHistory([]); }
+    wasOn.current = persistOn;
+  }, [persistOn, store]);
+  useEffect(() => {
+    const online = () => void store.flush();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [store]);
+
+  // Opening a document restores its most recent saved conversation (unless one is already showing or the user started a new one).
+  const restoreProject = args.projectId, restoreDoc = args.documentId;
+  useEffect(() => {
+    if (!persistOn || !restoreProject || !restoreDoc) return;
+    if (convOf.current.has(restoreDoc) || freshDocs.current.has(restoreDoc)) return;
+    let cancelled = false;
+    void store.restoreLatest(restoreProject, restoreDoc).then((conv) => {
+      if (cancelled || !conv || convOf.current.has(restoreDoc) || freshDocs.current.has(restoreDoc)) return;
+      showConversation(restoreDoc, conv);
+    });
+    return () => { cancelled = true; };
+  }, [persistOn, restoreProject, restoreDoc, store, showConversation]);
 
   /** Stores a message; the entry stays on screen marked "not saved" if it does not fit. */
   const save = useCallback(
@@ -223,6 +269,7 @@ export function useAiChat(args: UseAiChatArgs) {
   const newConversation = useCallback(() => {
     const id = argsRef.current.documentId;
     if (id && !busyRef.current) {
+      freshDocs.current.add(id);
       convOf.current.delete(id);
       setConvView((v) => {
         const next = { ...v };
@@ -231,6 +278,19 @@ export function useAiChat(args: UseAiChatArgs) {
       });
     }
   }, []);
+
+  /** Earlier saved conversations of the active document (account saving on). Loaded when the list is opened. */
+  const loadHistory = useCallback(async () => {
+    const a = argsRef.current;
+    if (!a.projectId || !a.documentId) return;
+    setHistory(await store.history(a.projectId, a.documentId));
+  }, [store]);
+  const openConversation = useCallback(async (id: string) => {
+    const a = argsRef.current;
+    if (!a.documentId || busyRef.current) return;
+    const conv = await store.open(id);
+    if (conv) { freshDocs.current.delete(a.documentId); showConversation(a.documentId, conv); }
+  }, [store, showConversation]);
 
   const convId = args.documentId ? convView[args.documentId] : undefined;
   const thread = convId ? (threads[convId] ?? []) : [];
@@ -252,5 +312,8 @@ export function useAiChat(args: UseAiChatArgs) {
     sendSynthesis,
     stop,
     newConversation,
+    /** Saving to the account: whether it is on, what is waiting to be saved, and the earlier conversations of this document. */
+    persistence: { enabled: persistOn, state: pstate, history, loadHistory, openConversation, retry: () => void store.flush() },
+    activeConversationId: convId,
   };
 }

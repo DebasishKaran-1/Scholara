@@ -27,7 +27,9 @@ export async function startFakeS3(creds: Creds, bucket: string): Promise<FakeS3>
       const body = Buffer.concat(chunks);
       const u = new URL(req.url!, "http://x");
       const host = req.headers.host!;
-      const send = (status: number, text = "", type = "application/xml") => { res.writeHead(status, { "content-type": type }); res.end(text); };
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, DELETE", "access-control-allow-headers": "content-type, content-length", "access-control-max-age": "600" };
+      const send = (status: number, text = "", type = "application/xml") => { res.writeHead(status, { "content-type": type, ...cors }); res.end(text); };
+      if (req.method === "OPTIONS") return send(204); // the bucket's CORS rule (browsers preflight signed PUTs)
       requests.push(`${req.method} ${u.pathname}${u.search ? "?…" : ""}`);
       let ok = false;
       const q = u.searchParams;
@@ -59,7 +61,7 @@ export async function startFakeS3(creds: Creds, bucket: string): Promise<FakeS3>
         return send(200, `<ListBucketResult><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${start + 2}</NextContinuationToken>` : ""}${page.map((k) => `<Contents><Key>${esc(k)}</Key><LastModified>${new Date(objects.get(k)!.modifiedAt).toISOString()}</LastModified><Size>${objects.get(k)!.body.length}</Size></Contents>`).join("")}</ListBucketResult>`);
       }
       if (req.method === "PUT") { objects.set(key, { body, modifiedAt: Date.now() }); return send(200); }
-      if (req.method === "GET") { const o = objects.get(key); if (!o) return send(404, "<Error><Code>NoSuchKey</Code></Error>"); res.writeHead(200, { "content-type": "application/pdf", "content-length": o.body.length }); return void res.end(o.body); }
+      if (req.method === "GET") { const o = objects.get(key); if (!o) return send(404, "<Error><Code>NoSuchKey</Code></Error>"); res.writeHead(200, { "content-type": "application/pdf", "content-length": o.body.length, ...cors }); return void res.end(o.body); }
       if (req.method === "DELETE") { objects.delete(key); return send(204); }
       return send(405);
     });

@@ -27,6 +27,7 @@ Selected when all four are set; otherwise the local-disk store (`SCHOLARA_OBJECT
 | `R2_ACCOUNT_ID` | Cloudflare account id. |
 | `R2_BUCKET` | Bucket name. Keep it **private** (no public access, no custom public domain). |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | An R2 API token scoped to that bucket (Object Read & Write). Server-side only. |
+| `R2_ENDPOINT` | Optional, local testing only: point at an S3-compatible fake instead of Cloudflare. Leave unset in real use. |
 | `SCHOLARA_USER_QUOTA_MB` | Per-account allowance (default 500). 50 MB per file. |
 
 Flow: the browser asks the server for a five-minute signed PUT URL (allowance checked first), uploads straight to R2, then calls `complete`; the server reads the object back and keeps it only if size, `%PDF-` header and SHA-256 match the record, otherwise deletes it. Downloads use a two-minute signed GET URL. Credentials never reach the browser. If the browser cannot reach R2 directly, upload and download fall back to passing through the server. Transient failures retry with backoff. Object keys are `u/<userId>/pdf/<fileId>`; ownership and metadata live in the database, so source ids, page references and evidence links are untouched.

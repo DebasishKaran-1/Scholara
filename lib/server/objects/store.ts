@@ -97,7 +97,7 @@ export function getObjectStore(): ObjectStore {
   if (shared) return shared;
   const e = process.env;
   if (e.R2_ACCOUNT_ID && e.R2_BUCKET && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY) {
-    shared = createR2ObjectStore({ accountId: e.R2_ACCOUNT_ID, bucket: e.R2_BUCKET, accessKeyId: e.R2_ACCESS_KEY_ID, secretAccessKey: e.R2_SECRET_ACCESS_KEY });
+    shared = createR2ObjectStore({ accountId: e.R2_ACCOUNT_ID, bucket: e.R2_BUCKET, accessKeyId: e.R2_ACCESS_KEY_ID, secretAccessKey: e.R2_SECRET_ACCESS_KEY, endpoint: e.R2_ENDPOINT || undefined });
   } else shared = createFsObjectStore(e.SCHOLARA_OBJECT_DIR ?? join(process.cwd(), ".local", "objects"));
   return shared;
 }

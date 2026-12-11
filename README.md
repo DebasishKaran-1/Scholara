@@ -124,7 +124,7 @@ passages, titles or keys.
 All automated tests use the deterministic `MockProvider`: `npm test` needs no key and no network.
 `qa/e2e17-ai-stream.mjs` (streaming), `qa/e2e18-ai-chat-context.mjs` (the AI Chat tab: context, project boundary,
 citations, report, history, local reply, Stop, rate limits) and `qa/e2e19-ai-grounding.mjs` (statement classes, result chips,
-passage card, way back to the chat) run in Chrome and WebKit against a server started with
+passage card, way back to the chat) and `qa/e2e20-ai-synthesis.mjs` (research synthesis: source picker, preflight, sections, coverage, plain-text export) run in Chrome and WebKit against a server started with
 `AI_PROVIDER=mock` (see `qa/README.md`).
 
 ## Learn More

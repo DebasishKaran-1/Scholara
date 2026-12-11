@@ -179,6 +179,24 @@ try {
   check("an answer with no headings renders like a chat answer (no section chrome)", (await m2.locator("[data-section]").count()) === 0 && (await m2.locator("[data-citation-chip]").count()) >= 1);
   scenario = "default";
 
+  // ---------- changed preview: nothing is sent, the preview is rebuilt ----------
+  await mode.getByRole("button", { name: "Synthesize" }).click(); await wait(300);
+  const cc = panel.locator("[data-synthesis-composer]");
+  await cc.locator("[data-synthesis-prepare]").click();
+  await cc.locator("[data-synthesis-preflight]").waitFor({ timeout: 5000 });
+  const nBefore = bodies.length;
+  await openTab(page, "sources");
+  const rp = page.locator("aside").last();
+  await rp.locator("#source-S3").hover();
+  await rp.getByRole("button", { name: "Delete Long short-term memory" }).click({ force: true });
+  await page.getByRole("button", { name: "Delete source" }).click(); await wait(400);
+  await openTab(page, "chat");
+  await cc.locator("[data-synthesis-send]").click(); await wait(800);
+  check("a changed project: Send makes no request and says so", bodies.length === nBefore && /changed since this preview/.test(await cc.locator("[data-synthesis-note]").textContent()));
+  check("the preview is rebuilt with the remaining sources", (await cc.locator("[data-preflight-source]").count()) === 2);
+  await cc.locator("[data-synthesis-send]").click(); await wait(1800);
+  check("sending the refreshed preview sends exactly one request over the two remaining sources", bodies.length === nBefore + 1 && new Set(bodies.at(-1).passages.map((p) => p.ref.sourceId)).size === 2);
+
   // ---------- Ask still works ----------
   await mode.getByRole("button", { name: "Ask" }).click(); await wait(300);
   const n = bodies.length;

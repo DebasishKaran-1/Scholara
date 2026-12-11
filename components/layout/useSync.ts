@@ -124,6 +124,7 @@ export function useSync(host: Host) {
   /** Call after a local edit has been saved. Waits for the user to pause before syncing. */
   const notifyChange = useCallback(() => {
     if (!idRef.current) return;
+    setStatus((cur) => (cur === "synced" ? "syncing" : cur)); // a change is waiting: do not claim to be up to date
     clearTimeout(debounce.current);
     debounce.current = setTimeout(() => void run(), 3_000);
   }, [run]);

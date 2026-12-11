@@ -1,6 +1,7 @@
 import { DEFAULT_BUDGET } from "../budget";
 import type { ContextReport, ConversationStore, StoredMessage } from "../conversation";
 import { historyFor, previousQuestion } from "../history";
+import type { SemanticRanker } from "../rag/semantic";
 import { type BuiltContext, buildResearchContext, type PdfLibraryState } from "../research-context";
 import type { ResearchSnapshot } from "../retrieval/collect";
 import type { AiEvent, ChatRequestBody, ChatScope } from "../types";
@@ -97,7 +98,7 @@ export interface AskSources {
 }
 
 /** The Ask-mode context: exactly the call `useAiChat.send` made before the extraction (pinned by tests/ai-ask-golden.test.ts). */
-export function askContext(src: AskSources, scope: ChatScope, question: string, before: readonly StoredMessage[], maxInputTokens: number): Promise<BuiltContext> {
+export function askContext(src: AskSources, scope: ChatScope, question: string, before: readonly StoredMessage[], maxInputTokens: number, semantic?: SemanticRanker): Promise<BuiltContext> {
   return buildResearchContext({
     question,
     scope,
@@ -107,6 +108,7 @@ export function askContext(src: AskSources, scope: ChatScope, question: string, 
     history: historyFor(before),
     previousQuestion: previousQuestion(before),
     budget: { maxInputTokens, maxCompletionTokens: DEFAULT_BUDGET.maxCompletionTokens },
+    ...(semantic ? { semantic } : {}),
   });
 }
 

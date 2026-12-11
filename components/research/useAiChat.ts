@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BUDGET } from "@/lib/ai/budget";
 import { fetchAiStatus, streamChat } from "@/lib/ai/client/chat-client";
 import { toStoredMessage } from "@/lib/ai/client/chat-state";
+import { getSemanticRanker } from "@/components/research/semantic";
 import { askContext, type PendingAnswer, runTurn, type ThreadEntry, type TurnDeps } from "@/lib/ai/client/run-turn";
 import { ConversationStoreError, createMemoryConversationStore } from "@/lib/ai/conversation";
 import type { PdfLibraryState } from "@/lib/ai/research-context";
@@ -164,7 +165,7 @@ export function useAiChat(args: UseAiChatArgs) {
         rawQuestion,
         scope,
         ids: a.documentId && a.projectId ? { projectId: a.projectId, documentId: a.documentId } : null,
-        buildContext: (before, question) => askContext(a, scope, question, before, maxInput),
+        buildContext: (before, question) => askContext(a, scope, question, before, maxInput, getSemanticRanker()),
       });
     },
     [turnDeps, availability],

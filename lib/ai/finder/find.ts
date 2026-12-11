@@ -1,6 +1,7 @@
+import { rankHybrid } from "../rag/rank-hybrid";
+import type { SemanticRanker } from "../rag/semantic";
 import { applyProjectBoundary } from "../research-context";
 import { collectCandidates, type Candidate, type ResearchSnapshot } from "../retrieval/collect";
-import { rankPassages } from "../retrieval/rank";
 import { queryTerms, tokenize } from "../retrieval/tokenize";
 import { SYNTHESIS_CLASSES } from "../synthesis/select";
 import type { PassageClass, PassageKind, PassageRef } from "../types";
@@ -39,7 +40,7 @@ export interface FinderResult {
 
 const shorten = (t: string, max: number): string => (t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`);
 
-export async function findEvidenceForClaim(snapshot: ResearchSnapshot, rawClaim: string, limit = MAX_MATCHES): Promise<FinderResult> {
+export async function findEvidenceForClaim(snapshot: ResearchSnapshot, rawClaim: string, limit = MAX_MATCHES, semantic?: SemanticRanker): Promise<FinderResult> {
   const claim = rawClaim.replace(/\s+/g, " ").trim().slice(0, MAX_CLAIM_CHARS);
   const terms = queryTerms(claim);
   const bounded = applyProjectBoundary(snapshot);
@@ -54,7 +55,8 @@ export async function findEvidenceForClaim(snapshot: ResearchSnapshot, rawClaim:
     seen.add(k);
     return true;
   });
-  const matches = rankPassages(claim, unique)
+  const ranked = await rankHybrid(claim, unique, bounded.project && semantic ? { semantic, projectId: bounded.project.id } : {});
+  const matches = ranked
     .slice(0, limit)
     .map(({ item, score }): EvidenceMatch => {
       const words = new Set(tokenize(`${item.text} ${item.keywords ?? ""}`));

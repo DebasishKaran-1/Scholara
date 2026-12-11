@@ -24,7 +24,7 @@ variants, see below). Suites 14–16 were written for M3-I (unified research sea
 ```sh
 # 1. Production build of the app, served on port 3000 (the suites expect http://localhost:3000)
 npm run build
-# Test-server environment for e2e17 to e2e21 (AI streaming, the AI Chat tab, synthesis and writing tools): the built-in mock, no Groq key, no network. The raised
+# Test-server environment for e2e17 to e2e22 (AI streaming, the AI Chat tab, synthesis, writing tools and semantic search): the built-in mock, no Groq key, no network. The raised
 # AI_LIMIT_* values take effect only because AI_PROVIDER=mock; against Groq they are clamped to the free tier.
 env -u GROQ_API_KEY AI_PROVIDER=mock AI_LIMIT_RPM=1000 AI_LIMIT_TPM=1000000 AI_LIMIT_RPD=100000 AI_LIMIT_TPD=10000000 \
   npm start -- -p 3000          # binds to 127.0.0.1; leave running in another terminal
@@ -33,7 +33,7 @@ env -u GROQ_API_KEY AI_PROVIDER=mock AI_LIMIT_RPM=1000 AI_LIMIT_TPM=1000000 AI_L
 cd qa
 npm ci
 
-# 3. Full matrix: all 21 suites in Chrome, then all 21 in WebKit (about 30 minutes)
+# 3. Full matrix: all 22 suites in Chrome, then all 22 in WebKit (about 30 minutes)
 ./run-matrix.sh                 # same as: ./run-matrix.sh chrome webkit
 ./run-matrix.sh chrome          # one browser only
 ./run-matrix.sh webkit
@@ -79,6 +79,7 @@ are not app failures; rerun the affected suite on a quiet machine before investi
 | `e2e19-ai-grounding.mjs` | M4-C grounded answers with the mock provider: statement classes (cited, grouped, AI interpretation, uncited), the fact flag, quotation and number result chips, "not checked" for model-written references, the passage card, counts line and disclaimer, "Research used" classes and "sent, not cited", Back to AI Chat, claim-level wording guard, scroll and open card restored after PDF, evidence and source | 33 / 33 |
 | `e2e20-ai-synthesis.mjs` | M4-D research synthesis with the mock provider: Ask \| Synthesize mode (Ask unchanged), picker (project sources only, preselection, 2–8 cap, disabled when fewer than 2), free preflight that sends nothing, Cancel and focus handling, one synthesis request (task, project scope, no history, no client-only fields, sources contiguous), sectioned answer with chips and a passage button per marker, structure notes, unknown heading kept as "other", banner, source coverage and way back, plain-text Download, changed project: no request and the preview is rebuilt, Ask still works | 41 / 41 |
 | `e2e21-ai-writing.mjs` | M4-E writing tools with the mock provider: Find evidence mode (no request, shared words listed, project boundary, Insert citation creates a real citation node, Open, no-match message); Insert into document (answer and synthesis inserted after the current paragraph with real citation nodes, unlinked passages as plain text with a note, marked AI-assisted, rest of the document untouched, one undo step, redo, mark survives reload, AI-assisted list, Remove all marks keeps the text) | 27 / 27 |
+| `e2e22-ai-semantic.mjs` | M5 opt-in semantic search with the mock provider and a real model download (**needs internet on each run**: about 23 MB model plus runtime files from the Hugging Face Hub and a public CDN; nothing of the user's is sent): off by default with a disclosure, nothing external before it is switched on, model loads, a paraphrased question retrieves evidence the keyword search misses, another project's evidence is never sent, provenance kept, claim finder matches by meaning, vectors in their own IndexedDB, switching off returns to keyword search | 15 / 15 |
 | **Total** | | **1,254 / 1,253** |
 
 `e2e9-references` has one Chrome-only check: reading the real system clipboard back, which needs the

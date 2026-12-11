@@ -1,0 +1,488 @@
+{
+ "passages": [
+  {
+   "id": "sleep-A",
+   "topic": "sleep",
+   "text": "Adults who slept fewer than six hours a night recalled 18 percent fewer words after a delay than well-rested controls."
+  },
+  {
+   "id": "sleep-B",
+   "topic": "sleep",
+   "text": "Sleep spindles during slow-wave sleep were correlated with overnight gains in motor skill learning."
+  },
+  {
+   "id": "spacing-A",
+   "topic": "spacing",
+   "text": "Learners who reviewed material at expanding intervals retained far more after a month than learners who crammed in a single session."
+  },
+  {
+   "id": "spacing-B",
+   "topic": "spacing",
+   "text": "Retrieval practice with immediate feedback improved exam scores relative to rereading the textbook."
+  },
+  {
+   "id": "attention-A",
+   "topic": "attention",
+   "text": "The cost of self-attention grows quadratically with input length, which makes very long documents expensive to process."
+  },
+  {
+   "id": "attention-B",
+   "topic": "attention",
+   "text": "Recurrent networks process tokens one after another, which limits parallel training on modern accelerators."
+  },
+  {
+   "id": "sealevel-A",
+   "topic": "sealevel",
+   "text": "Satellite altimetry shows global mean sea level rising by about 3.3 millimetres per year since 1993."
+  },
+  {
+   "id": "sealevel-B",
+   "topic": "sealevel",
+   "text": "Arctic sea ice extent in September has declined by roughly 13 percent per decade since satellite records began."
+  },
+  {
+   "id": "vaccine-A",
+   "topic": "vaccine",
+   "text": "In a randomised trial the vaccine reduced symptomatic infection by 95 percent compared with placebo."
+  },
+  {
+   "id": "vaccine-B",
+   "topic": "vaccine",
+   "text": "Antibody levels waned over six months, and a booster dose restored neutralising activity."
+  },
+  {
+   "id": "wage-A",
+   "topic": "wage",
+   "text": "Raising the minimum wage by one dollar produced no detectable change in teen employment in neighbouring counties."
+  },
+  {
+   "id": "wage-B",
+   "topic": "wage",
+   "text": "Firms facing higher labour costs shifted towards automation of routine cashier tasks."
+  },
+  {
+   "id": "green-A",
+   "topic": "green",
+   "text": "Residents living within three hundred metres of a park reported lower levels of depression and anxiety."
+  },
+  {
+   "id": "green-B",
+   "topic": "green",
+   "text": "Tree canopy cover reduced afternoon surface temperatures in dense city neighbourhoods."
+  },
+  {
+   "id": "crispr-A",
+   "topic": "crispr",
+   "text": "Whole genome sequencing found unintended edits at sites resembling the guide sequence in a small fraction of treated cells."
+  },
+  {
+   "id": "crispr-B",
+   "topic": "crispr",
+   "text": "Base editors convert one nucleotide to another without cutting both DNA strands."
+  },
+  {
+   "id": "social-A",
+   "topic": "social",
+   "text": "Adolescents who spent more than three hours daily on social networks showed higher rates of reported loneliness."
+  },
+  {
+   "id": "social-B",
+   "topic": "social",
+   "text": "Parental monitoring of screen time was weakly associated with later bedtimes."
+  },
+  {
+   "id": "remote-A",
+   "topic": "remote",
+   "text": "Employees assigned to work from home completed 13 percent more calls than office colleagues over nine months."
+  },
+  {
+   "id": "remote-B",
+   "topic": "remote",
+   "text": "Managers reported difficulty mentoring new hires who never met colleagues in person."
+  },
+  {
+   "id": "plastic-A",
+   "topic": "plastic",
+   "text": "Fragments smaller than five millimetres were found in the digestive tracts of nearly all sampled mussels along the coast."
+  },
+  {
+   "id": "plastic-B",
+   "topic": "plastic",
+   "text": "Fishing nets and ropes accounted for most of the large debris recovered from the seabed."
+  },
+  {
+   "id": "review-A",
+   "topic": "review",
+   "text": "Reviewers rated identical manuscripts more favourably when the author affiliation was a prestigious university."
+  },
+  {
+   "id": "review-B",
+   "topic": "review",
+   "text": "Double-blind review reduced the gender gap in acceptance rates at one conference."
+  },
+  {
+   "id": "noise-sleep",
+   "topic": "noise",
+   "text": "Participants who slept fewer than six hours scored 18 percent lower on delayed word recall than rested controls."
+  },
+  {
+   "id": "noise-caffeine",
+   "topic": "noise",
+   "text": "Moderate caffeine intake before testing improved sustained attention but did not change long term memory consolidation."
+  },
+  {
+   "id": "noise-exercise",
+   "topic": "noise",
+   "text": "Twelve weeks of aerobic exercise increased hippocampal volume in older adults and improved spatial memory."
+  },
+  {
+   "id": "noise-spacing",
+   "topic": "noise",
+   "text": "Spaced repetition produced better retention after thirty days than massed practice of the same material."
+  },
+  {
+   "id": "noise-multitask",
+   "topic": "noise",
+   "text": "Students who multitasked with social media during lectures obtained lower examination grades."
+  },
+  {
+   "id": "noise-bilingual",
+   "topic": "noise",
+   "text": "Bilingual children showed an advantage in executive control tasks such as task switching and inhibition."
+  },
+  {
+   "id": "noise-stress",
+   "topic": "noise",
+   "text": "Chronic stress elevated cortisol levels and was associated with reduced prefrontal cortex activity."
+  },
+  {
+   "id": "noise-feedback",
+   "topic": "noise",
+   "text": "Immediate corrective feedback improved learning of mathematics procedures more than delayed feedback in secondary school classes."
+  },
+  {
+   "id": "noise-mindful",
+   "topic": "noise",
+   "text": "An eight week mindfulness programme reduced self reported anxiety symptoms in university students."
+  },
+  {
+   "id": "noise-reading",
+   "topic": "noise",
+   "text": "Reading on paper led to better comprehension of long expository texts than reading on screens."
+  },
+  {
+   "id": "noise-music",
+   "topic": "noise",
+   "text": "Background music with lyrics impaired reading comprehension, whereas instrumental music had no measurable effect."
+  },
+  {
+   "id": "noise-nap",
+   "topic": "noise",
+   "text": "A ninety minute afternoon nap boosted perceptual learning performance compared with staying awake."
+  }
+ ],
+ "queries": [
+  {
+   "q": "sleeping under six hours impairs delayed word recall",
+   "expect": [
+    "sleep-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "people who get little rest remember fewer vocabulary items later",
+   "expect": [
+    "sleep-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "memory for motor skills depends on spindles",
+   "expect": [
+    "sleep-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "reviewing at expanding intervals improves retention after a month",
+   "expect": [
+    "spacing-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "studying a bit each week beats last-minute cramming for long-term memory",
+   "expect": [
+    "spacing-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "feedback during practice testing",
+   "expect": [
+    "spacing-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "quadratic cost of self-attention with input length",
+   "expect": [
+    "attention-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "processing very long documents is expensive for transformer models",
+   "expect": [
+    "attention-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "tokens processed one after another in sequence models",
+   "expect": [
+    "attention-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "global mean sea level rise measured by satellite altimetry",
+   "expect": [
+    "sealevel-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "oceans are climbing a few millimetres every year",
+   "expect": [
+    "sealevel-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "ice extent decline per decade",
+   "expect": [
+    "sealevel-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "vaccine reduced symptomatic infection compared with placebo",
+   "expect": [
+    "vaccine-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "the jab cut the chance of falling ill almost entirely in the controlled study",
+   "expect": [
+    "vaccine-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "waning antibody levels and booster doses",
+   "expect": [
+    "vaccine-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "minimum wage increase and teen employment in neighbouring counties",
+   "expect": [
+    "wage-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "higher pay floors did not cost young people their jobs",
+   "expect": [
+    "wage-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "automation of cashier tasks when labour costs rise",
+   "expect": [
+    "wage-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "living near a park lowers depression and anxiety",
+   "expect": [
+    "green-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "people with nearby green space feel less mentally unwell",
+   "expect": [
+    "green-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "tree canopy and temperatures in cities",
+   "expect": [
+    "green-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "unintended edits at sites resembling the guide sequence",
+   "expect": [
+    "crispr-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "gene editing sometimes alters the wrong places in the genome",
+   "expect": [
+    "crispr-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "base editors that change a nucleotide without cutting",
+   "expect": [
+    "crispr-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "adolescents spending hours on social networks report loneliness",
+   "expect": [
+    "social-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "teenagers glued to their feeds feel more isolated",
+   "expect": [
+    "social-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "parental monitoring of screen time",
+   "expect": [
+    "social-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "employees working from home completed more calls",
+   "expect": [
+    "remote-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "staff who stayed at home were more productive than those in the office",
+   "expect": [
+    "remote-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "mentoring new hires who never met colleagues",
+   "expect": [
+    "remote-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "small fragments found in the digestive tract of mussels",
+   "expect": [
+    "plastic-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "tiny pieces of debris end up inside shellfish",
+   "expect": [
+    "plastic-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "fishing nets and ropes on the seabed",
+   "expect": [
+    "plastic-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "reviewers rated identical manuscripts higher for prestigious universities",
+   "expect": [
+    "review-A"
+   ],
+   "kind": "overlap"
+  },
+  {
+   "q": "referees favour papers from famous institutions even when the work is the same",
+   "expect": [
+    "review-A"
+   ],
+   "kind": "paraphrase"
+  },
+  {
+   "q": "double-blind review and the gender gap",
+   "expect": [
+    "review-B"
+   ],
+   "kind": "specific"
+  },
+  {
+   "q": "18 percent fewer words",
+   "expect": [
+    "sleep-A"
+   ],
+   "kind": "exact"
+  },
+  {
+   "q": "3.3 millimetres per year",
+   "expect": [
+    "sealevel-A"
+   ],
+   "kind": "exact"
+  },
+  {
+   "q": "95 percent placebo",
+   "expect": [
+    "vaccine-A"
+   ],
+   "kind": "exact"
+  },
+  {
+   "q": "13 percent more calls",
+   "expect": [
+    "remote-A"
+   ],
+   "kind": "exact"
+  },
+  {
+   "q": "five millimetres mussels",
+   "expect": [
+    "plastic-A"
+   ],
+   "kind": "exact"
+  },
+  {
+   "q": "three hundred metres of a park",
+   "expect": [
+    "green-A"
+   ],
+   "kind": "exact"
+  }
+ ],
+ "unrelated": [
+  "quantum chromodynamics lattice gauge theory",
+  "medieval trade routes along the silk road",
+  "best sourdough starter hydration ratio",
+  "configuring a kubernetes ingress controller",
+  "orchestration in romantic period symphonies",
+  "changes to the offside rule in football"
+ ]
+}

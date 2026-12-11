@@ -9,7 +9,9 @@ import { PROMPT_VERSION } from "./prompt";
 import { documentParagraphs } from "./document-text";
 import { formatPassage } from "./prompt";
 import { type Candidate, collectCandidates, type ResearchSnapshot, splitPassage } from "./retrieval/collect";
-import { rankPassages, type Ranked } from "./retrieval/rank";
+import { rankHybrid } from "./rag/rank-hybrid";
+import type { SemanticRanker } from "./rag/semantic";
+import type { Ranked } from "./retrieval/rank";
 import { type ChatRequestBody, type ChatScope, type HistoryTurn, isEvidenceKind, type RetrievalNote } from "./types";
 
 /**
@@ -21,7 +23,8 @@ import { type ChatRequestBody, type ChatScope, type HistoryTurn, isEvidenceKind,
  *   0. Project boundary: only the active project's documents and the research that belongs to them (below).
  *   1. collectCandidates (M4-A) on the bounded snapshot, with the selection capped (never silently dropped).
  *   2. Anchors: the active document's outline and opening paragraphs, so "summarise this document" has material.
- *   3. rankPassages (M4-A) with the previous question as a half-weight secondary query, for follow-ups.
+ *   3. rankHybrid: the M4-A keyword ranking (previous question as a half-weight secondary query, for follow-ups), fused with
+ *      semantic similarity when the user has switched semantic search on (M5); otherwise exactly the keyword ranking.
  *   4. Duplicate removal and a per-file / per-source cap, so one long PDF cannot fill the budget.
  *   5. packContext (M4-A) to the free-tier input budget.
  *
@@ -56,6 +59,8 @@ export interface ContextRequest {
   /** The previous user question in this conversation, for follow-up retrieval. */
   previousQuestion?: string;
   budget?: Budget;
+  /** M5: semantic similarity fused with the keyword ranking. Absent or unavailable: the keyword ranking alone, exactly as in M4. */
+  semantic?: SemanticRanker;
 }
 
 export interface BuiltContext {
@@ -254,7 +259,10 @@ export async function buildResearchContext(req: ContextRequest): Promise<BuiltCo
   const anchors = req.scope === "selection" ? [] : anchorPassages(snap, Math.floor(budget.maxInputTokens * ANCHOR_SHARE));
 
   // 3. Rank: the pinned selection first, then the anchors, then everything else by relevance.
-  const ranked = rankPassages(req.question, collected.candidates, req.previousQuestion?.trim() ? { secondaryQuery: req.previousQuestion } : {});
+  const ranked = await rankHybrid(req.question, collected.candidates, {
+    ...(req.previousQuestion?.trim() ? { secondaryQuery: req.previousQuestion } : {}),
+    ...(req.semantic && bounded.project ? { semantic: req.semantic, projectId: bounded.project.id } : {}),
+  });
   const pinned = ranked.filter((r) => r.item.pinned);
   const rest = ranked.filter((r) => !r.item.pinned);
   const ordered: Ranked<Candidate>[] = [...pinned, ...anchors.map((item) => ({ item, score: 0 })), ...rest];

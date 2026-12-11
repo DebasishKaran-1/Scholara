@@ -3,6 +3,7 @@ import { useState } from "react";
 import { CLASS_LABEL, defaultClass } from "@/lib/ai/grounding/class";
 import { findEvidenceForClaim, MAX_CLAIM_CHARS, type EvidenceMatch, type FinderResult } from "@/lib/ai/finder/find";
 import type { ResearchSnapshot } from "@/lib/ai/retrieval/collect";
+import { getSemanticRanker } from "@/components/research/semantic";
 import type { ChatNav } from "./citation-view";
 import type { WriteTools } from "./write-tools";
 
@@ -19,7 +20,7 @@ export default function EvidenceFinder(p: { getSnapshot: () => ResearchSnapshot;
   const search = async () => {
     setBusy(true);
     setStatus("");
-    const r = await findEvidenceForClaim(p.getSnapshot(), claim);
+    const r = await findEvidenceForClaim(p.getSnapshot(), claim, undefined, getSemanticRanker());
     setResult(r);
     setBusy(false);
   };
@@ -64,7 +65,7 @@ export default function EvidenceFinder(p: { getSnapshot: () => ResearchSnapshot;
           Find evidence
         </button>
       </div>
-      <p className="text-[11px] leading-relaxed text-muted">Searches this project&apos;s sources, evidence and PDF text on this device. Nothing is sent anywhere. Matches are by shared words only; Scholara has not checked whether a passage supports your sentence.</p>
+      <p className="text-[11px] leading-relaxed text-muted">Searches this project&apos;s sources, evidence and PDF text on this device. Nothing is sent anywhere. Matches are by shared words (and by meaning when semantic search is on); Scholara has not checked whether a passage supports your sentence.</p>
 
       <div role="status" aria-live="polite" data-finder-status className="text-[11px] text-muted">{status}</div>
 
@@ -78,7 +79,7 @@ export default function EvidenceFinder(p: { getSnapshot: () => ResearchSnapshot;
                 <span className="block font-medium text-accent">{m.label}</span>
                 <span className="block text-muted">{CLASS_LABEL[m.cls ?? defaultClass(m.kind)]}</span>
                 <span className="mt-0.5 block italic leading-relaxed text-muted">{m.quote}</span>
-                <span className="mt-0.5 block text-muted">Shared words: {m.matched.join(", ")}</span>
+                <span className="mt-0.5 block text-muted">{m.matched.length > 0 ? `Shared words: ${m.matched.join(", ")}` : "Similar in meaning; no shared words."}</span>
                 <span className="mt-1 flex gap-1.5">
                   <button type="button" data-finder-insert onClick={() => insert(m)} disabled={!m.ref.sourceId || !p.documentOpen} className="rounded-md border border-line px-2 py-0.5 font-medium text-fg hover:border-accent/50 disabled:opacity-50">
                     Insert citation

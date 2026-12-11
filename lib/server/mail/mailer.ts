@@ -1,4 +1,6 @@
 import "server-only";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * Outgoing email behind a replaceable interface (roadmap: mailer). Resend is the chosen provider; nothing else in the app knows
@@ -15,7 +17,7 @@ export interface MailMessage {
 }
 export type MailResult = { ok: true } | { ok: false; reason: "not_configured" | "limit" | "rejected" | "unavailable" };
 export interface Mailer {
-  readonly kind: "resend" | "memory" | "console" | "disabled";
+  readonly kind: "resend" | "memory" | "console" | "file" | "disabled";
   send(m: MailMessage): Promise<MailResult>;
 }
 
@@ -60,6 +62,11 @@ export function createResendMailer(o: ResendOptions): Mailer {
   };
 }
 
+/** Browser tests only: appends each message as a JSON line to SCHOLARA_MAIL_DIR/outbox.jsonl instead of sending. Never used when a Resend key is set. */
+export function createFileMailer(dir: string): Mailer {
+  return { kind: "file", async send(m) { mkdirSync(dir, { recursive: true }); appendFileSync(join(dir, "outbox.jsonl"), JSON.stringify(m) + "\n"); return { ok: true }; } };
+}
+
 let current: Mailer | undefined;
 export function getMailer(): Mailer {
   if (current) return current;
@@ -67,6 +74,7 @@ export function getMailer(): Mailer {
   const from = process.env.SCHOLARA_MAIL_FROM?.trim();
   if (key && from) current = createResendMailer({ apiKey: key, from });
   else if (process.env.SCHOLARA_MAIL_MODE === "console" && process.env.NODE_ENV !== "production") current = consoleMailer;
+  else if (process.env.SCHOLARA_MAIL_MODE === "file" && process.env.SCHOLARA_MAIL_DIR) current = createFileMailer(process.env.SCHOLARA_MAIL_DIR);
   else current = disabledMailer;
   return current;
 }

@@ -111,7 +111,7 @@ M3-H build; against the current app those two suites fail by design.
   `npm run fixtures` (byte-identical output).
 
 ## Database-backed suites (M6)
-e23 runs with or without a database; e24 (sync), e25 (PDF sync), e26 (AI conversations) and e27 (integration) need one and skip
+e23 runs with or without a database; e24 (sync), e25 (PDF sync), e26 (AI conversations), e27 (integration) and e28 (email, also needs `SCHOLARA_MAIL_MODE=file SCHOLARA_MAIL_DIR=<dir>` on the server and `MAIL_DIR=<dir>` for the test) need one and skip
 otherwise. They are not in `run-matrix.sh`. Start the private database, migrate it, and start a server that uses it:
 ```
 npm run db:start && npm run db:migrate

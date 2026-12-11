@@ -234,14 +234,19 @@ export default function Workspace() {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { persist(); setSaveStatus("saved"); }, 400);
   }, [persist]);
-  // Links in emails carry their token in the URL fragment (#verify=… or #reset=…). Read it once, remove it from the address bar, open the dialog.
+  // Links in emails carry their token in the URL fragment (#verify=… or #reset=…). Read it, remove it from the address bar, open the dialog.
+  // Runs on load and whenever the fragment changes (a link opened in a tab where Scholara is already loaded).
   useEffect(() => {
-    const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash);
-    if (!m) return;
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2] });
-    setAccountOpen(true);
+    const read = () => {
+      const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash);
+      if (!m) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2] });
+      setAccountOpen(true);
+    };
+    const t = window.setTimeout(read, 0);
+    window.addEventListener("hashchange", read);
+    return () => { window.clearTimeout(t); window.removeEventListener("hashchange", read); };
   }, []);
   const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote, pdf: pdfLib.syncLocal });
   useEffect(() => { notifySync.current = sync.notifyChange; pdfChanged.current = sync.notifyChange; }, [sync.notifyChange]);

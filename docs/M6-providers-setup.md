@@ -12,6 +12,7 @@ Used for address confirmation, password reset and the "password changed" notice.
 | `SCHOLARA_MAIL_FROM` | e.g. `Scholara <noreply@your-domain>`. The domain must be verified in Resend before real delivery. |
 | `SCHOLARA_APP_URL` | Base URL used in emailed links (default `http://localhost:3000`). |
 | `SCHOLARA_MAIL_MODE=console` | Development only: print messages instead of sending. Ignored in production. |
+| `SCHOLARA_MAIL_MODE=file`, `SCHOLARA_MAIL_DIR` | Browser tests only: write messages to `<dir>/outbox.jsonl` instead of sending. Ignored when a Resend key is set. Tokens are readable in that file, so never use it on a real server. |
 | `SCHOLARA_MAIL_DAILY_MAX` / `SCHOLARA_MAIL_MONTHLY_MAX` | Send caps (defaults 90 and 2900, under Resend's 100/day and 3000/month). |
 
 Behaviour: verify tokens last 24 h, reset tokens 1 h, both single-use, stored only as SHA-256, and carried in the URL fragment (`/#verify=…`, `/#reset=…`). A new link cancels the earlier one. Reset answers identically for known and unknown addresses, ends every session and notifies the owner. Requests are rate limited per account, address and source. With no key configured, sign-up still works and reset reports that email is unavailable. Tests use the memory mailer or a mocked `fetch`; none send email.

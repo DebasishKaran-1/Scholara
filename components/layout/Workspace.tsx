@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
 import EditorToolbar from "@/components/editor/EditorToolbar";
+import AccountDialog from "@/components/layout/AccountDialog";
 import { AiAssisted, aiPassages, clearAiAssisted, insertAiContent } from "@/components/editor/ai-assisted";
 import { insertCitation } from "@/components/editor/insert-citation";
 import { Citation, citationData, citationPos, GhostAutocomplete, refreshCitations } from "@/components/editor/extensions";
@@ -73,6 +74,7 @@ export default function Workspace() {
   >(null);
   /** Imported PDFs live in IndexedDB, apart from everything above; this holds their records and reads their bytes on demand. */
   const pdfLib = usePdfLibrary();
+  const [accountOpen, setAccountOpen] = useState(false);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
   const [reader, setReader] = useState<{ fileId: string; page: number; excerpt?: string; query?: string; match?: { page: number; index: number } } | null>(null);
   const [readerNotice, setReaderNotice] = useState("");
@@ -169,6 +171,24 @@ export default function Workspace() {
       const ok = persist();
       settleTimer.current = setTimeout(() => setSaveStatus(ok ? "saved" : "error"), 250);
     }, 700);
+  }, [persist]);
+
+  /** The library as it is right now, with unsaved editor text included (for backup files and the account dialog). */
+  const currentLibrary = useCallback(() => {
+    const l = latest.current;
+    return {
+      projects: l.projects.map((p) => ({ ...p, documents: p.documents.map((d) => ({ ...d, content: htmlRef.current[d.id] ?? d.content, updatedAt: touched.current[d.id] ?? d.updatedAt })) })),
+      sources: l.sources,
+      attachments: l.attachments,
+      evidence: l.evidence,
+      evidenceLinks: l.evidenceLinks,
+    };
+  }, []);
+  /** Saves pending edits and cancels autosave, so nothing overwrites a restore that is about to be written. */
+  const prepareRestore = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    persist();
+    dirty.current = false;
   }, [persist]);
 
   // Flush pending changes when the tab is hidden or closed.
@@ -788,6 +808,7 @@ export default function Workspace() {
           onCreateDocument={createDoc}
           onRenameDocument={renameDoc}
           onDeleteDocument={deleteDoc}
+          onOpenAccount={() => setAccountOpen(true)}
         />
       </aside>
 
@@ -939,6 +960,7 @@ export default function Workspace() {
         />
       )}
 
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} />}
       {importDialog && (
         <PdfImportDialog
           sources={liveSources}

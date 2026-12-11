@@ -1,0 +1,245 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { cloud, newBatchId, type CloudAccount, type Me } from "@/lib/store/cloud-client";
+import { localCounts, localToWire, mergeCloudIntoLocal, type LocalLibrary } from "@/lib/store/cloud";
+import { emptyWire, type ImportReport, type WireLibrary } from "@/lib/sync/wire";
+
+/**
+ * Account and backup (M6). Everything here is a click: nothing is uploaded or changed until a button says so, a backup file is
+ * downloaded before anything is sent, and the local library is never deleted. The library stays on this device either way.
+ */
+
+export const SAFETY_KEY_PREFIX = "scholara:backup:pre-cloud-restore:";
+
+interface Props {
+  onClose: () => void;
+  /** The current library, with any unsaved editor text included. */
+  getLibrary: () => LocalLibrary;
+  /** Saves pending edits and stops autosave from overwriting what is written next. */
+  prepareRestore: () => void;
+}
+
+const download = (name: string, text: string, type = "application/json") => {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+const fmt = (n: { projects?: number; documents?: number; sources?: number; evidence?: number }) => `${n.projects ?? 0} projects, ${n.documents ?? 0} documents, ${n.sources ?? 0} sources, ${n.evidence ?? 0} evidence records`;
+
+export default function AccountDialog({ onClose, getLibrary, prepareRestore }: Props) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [report, setReport] = useState<{ batchId: string; report: ImportReport; cloud: Record<string, number>; undone?: boolean } | null>(null);
+  const [confirm, setConfirm] = useState<"restore" | "delete" | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(async () => {
+    const r = await cloud.me();
+    setMe(r.ok ? r.value : { backend: false, account: null });
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refresh();
+    ref.current?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [refresh, onClose]);
+
+  const account: CloudAccount | null = me?.backend ? me.account : null;
+  const local = localCounts(getLibrary());
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const r = mode === "signin" ? await cloud.signIn(email, password) : await cloud.signUp(email, password);
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setPassword("");
+    await refresh();
+  };
+
+  const backupFile = () => download("scholara-backup.json", JSON.stringify({ format: "scholara-local-backup-1", savedAt: Date.now(), library: localToWire(getLibrary()) }));
+
+  const backUp = async () => {
+    setBusy(true);
+    setStatus("");
+    setError("");
+    backupFile(); // a local copy first, always
+    const id = newBatchId();
+    const r = await cloud.importBatch(id, localToWire(getLibrary()));
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setReport({ batchId: id, report: r.value.report, cloud: r.value.counts });
+  };
+  const undo = async () => {
+    if (!report) return;
+    setBusy(true);
+    const r = await cloud.undoImport(report.batchId);
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setReport({ ...report, undone: true });
+  };
+
+  const restore = async () => {
+    setBusy(true);
+    setError("");
+    const r = await cloud.pull(0);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(r.message);
+    }
+    prepareRestore();
+    const merged = mergeCloudIntoLocal(getLibrary(), r.value);
+    try {
+      const current = window.localStorage.getItem("scholara:v1");
+      if (current) window.localStorage.setItem(`${SAFETY_KEY_PREFIX}${Date.now()}`, current);
+      const prev = current ? JSON.parse(current) : {};
+      window.localStorage.setItem("scholara:v1", JSON.stringify({ ...prev, version: 5, savedAt: Date.now(), ...merged.library, activeDocId: prev.activeDocId ?? merged.library.projects[0]?.documents[0]?.id ?? null, activeProjectId: prev.activeProjectId ?? merged.library.projects[0]?.id ?? null }));
+    } catch {
+      setBusy(false);
+      return setError("This device has no room left to keep a safety copy, so nothing was changed.");
+    }
+    window.location.reload();
+  };
+
+  const readBackupFile = async (file: File) => {
+    setError("");
+    try {
+      const data = JSON.parse(await file.text());
+      const lib = data?.library as WireLibrary | undefined;
+      if (!lib || !Array.isArray(lib.projects) || !Array.isArray(lib.documents)) throw new Error("not a backup");
+      prepareRestore();
+      const merged = mergeCloudIntoLocal(getLibrary(), { ...emptyWire(), ...lib });
+      const current = window.localStorage.getItem("scholara:v1");
+      if (current) window.localStorage.setItem(`${SAFETY_KEY_PREFIX}${Date.now()}`, current);
+      const prev = current ? JSON.parse(current) : {};
+      window.localStorage.setItem("scholara:v1", JSON.stringify({ ...prev, version: 5, savedAt: Date.now(), ...merged.library }));
+      window.location.reload();
+    } catch {
+      setError("That file is not a Scholara backup, or this device has no room for a safety copy. Nothing was changed.");
+    }
+  };
+
+  const doDelete = async () => {
+    setBusy(true);
+    const r = await cloud.deleteAccount(deletePassword);
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setConfirm(null);
+    setDeletePassword("");
+    setReport(null);
+    await refresh();
+    setStatus("The account and everything stored in it were deleted. Your local library is unchanged.");
+  };
+
+  const btn = "rounded-md border border-line px-3 py-1.5 text-[12px] font-medium text-fg hover:border-accent/50 disabled:opacity-50";
+  const primary = "rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted";
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Account and backup" data-account-dialog className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 text-sm shadow-2xl outline-none">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-base font-semibold">Account and backup</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-0.5 text-muted hover:bg-elevated hover:text-fg">×</button>
+        </div>
+        <p className="mt-1 text-[12px] leading-relaxed text-muted">Your library is stored on this device. Nothing is uploaded unless you press a button here, and your local library is never deleted by this window.</p>
+
+        <section className="mt-3 rounded-lg border border-line p-3" aria-label="This device">
+          <h3 className="text-xs font-medium text-fg">This device</h3>
+          <p data-local-counts className="mt-1 text-[12px] text-muted">{fmt(local)}. PDF files stay on this device.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" data-backup-file onClick={backupFile} className={btn}>Download a backup file</button>
+            <button type="button" data-restore-file onClick={() => fileRef.current?.click()} className={btn}>Add from a backup file…</button>
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden data-restore-input onChange={(e) => e.target.files?.[0] && readBackupFile(e.target.files[0])} />
+          </div>
+        </section>
+
+        {me === null && <p role="status" className="mt-3 text-[12px] text-muted">Checking the account server…</p>}
+        {me && !me.backend && <p data-no-backend className="mt-3 text-[12px] leading-relaxed text-muted">This copy of Scholara has no account server configured, so it works on this device only. Backup files above still work.</p>}
+
+        {me?.backend && !account && (
+          <form onSubmit={submit} className="mt-3 space-y-2" aria-label={mode === "signin" ? "Sign in" : "Create account"}>
+            <h3 className="text-xs font-medium text-fg">{mode === "signin" ? "Sign in" : "Create an account"}</h3>
+            <label className="block text-[11px] text-muted">Email
+              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} data-account-email className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
+            </label>
+            <label className="block text-[11px] text-muted">Password{mode === "signup" ? " (at least 10 characters)" : ""}
+              <input type="password" required minLength={mode === "signup" ? 10 : 1} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} data-account-password className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
+            </label>
+            <div className="flex items-center gap-3">
+              <button type="submit" disabled={busy} data-account-submit className={primary}>{mode === "signin" ? "Sign in" : "Create account"}</button>
+              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }} className="text-[12px] text-muted underline hover:text-fg">{mode === "signin" ? "Create an account" : "I have an account"}</button>
+            </div>
+          </form>
+        )}
+
+        {account && (
+          <section className="mt-3 space-y-2 rounded-lg border border-line p-3" aria-label="Your account">
+            <h3 className="text-xs font-medium text-fg">Signed in as <span data-account-email-shown>{account.email}</span></h3>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-backup-up disabled={busy} onClick={backUp} className={primary}>Back up this library to my account</button>
+              <button type="button" data-restore-down disabled={busy} onClick={() => setConfirm("restore")} className={btn}>Add my account&apos;s library to this device…</button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted">Backing up first downloads a backup file, then copies your records to your account with their ids unchanged. Repeating it changes nothing. PDF files are not uploaded yet.</p>
+            {report && (
+              <div data-backup-report role="status" className="rounded-md border border-line bg-bg p-2 text-[11px] leading-relaxed text-muted">
+                {report.undone ? (
+                  <p>This backup was undone. Nothing it added remains in your account.</p>
+                ) : (
+                  <>
+                    <p className="text-fg">Backup finished.</p>
+                    <p>Added: {fmt(report.report.created)}. Already there: {fmt(report.report.unchanged)}.</p>
+                    <p data-verify>{report.cloud.documents === local.documents && report.cloud.sources === local.sources && report.cloud.evidence === local.evidence ? "Check: your account now holds the same number of documents, sources and evidence records as this device." : `Check: your account holds ${fmt(report.cloud)} (it may include records from other devices).`}</p>
+                    {report.report.conflictedCopies.length > 0 && <p>{report.report.conflictedCopies.length} document(s) differed from the account copy; the older text was kept as a “conflicted copy”.</p>}
+                    <button type="button" data-undo-backup disabled={busy} onClick={undo} className="mt-1 underline hover:text-fg">Undo this backup</button>
+                  </>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3 text-[12px]">
+              <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Download my account data</a>
+              <button type="button" onClick={async () => { await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
+              <button type="button" onClick={async () => { await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
+              <button type="button" onClick={() => setConfirm("delete")} className="text-red-300 underline hover:text-red-200">Delete my account…</button>
+            </div>
+          </section>
+        )}
+
+        {confirm === "restore" && (
+          <div role="alertdialog" aria-label="Confirm" className="mt-3 rounded-lg border border-line bg-bg p-3 text-[12px]">
+            <p className="text-fg">Add your account&apos;s library to this device?</p>
+            <p className="mt-1 text-muted">Records that exist only in your account are added. If the same document differs, both versions are kept. Nothing on this device is removed, and a safety copy of the current library is stored first. The page then reloads.</p>
+            <div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirm(null)} className={btn}>Cancel</button><button type="button" data-confirm-restore onClick={restore} className={primary}>Add to this device</button></div>
+          </div>
+        )}
+        {confirm === "delete" && (
+          <div role="alertdialog" aria-label="Confirm" className="mt-3 rounded-lg border border-red-400/40 bg-bg p-3 text-[12px]">
+            <p className="text-fg">Delete your account permanently?</p>
+            <p className="mt-1 text-muted">Everything stored in your account is removed and cannot be recovered. Your library on this device is not affected.</p>
+            <label className="mt-2 block text-[11px] text-muted">Enter your password
+              <input type="password" autoComplete="current-password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} data-delete-password className="mt-1 w-full rounded-md border border-line bg-surface px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
+            </label>
+            <div className="mt-2 flex gap-2"><button type="button" onClick={() => setConfirm(null)} className={btn}>Keep my account</button><button type="button" data-confirm-delete disabled={busy || !deletePassword} onClick={doDelete} className="rounded-md bg-red-500/80 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-500 disabled:opacity-50">Delete account</button></div>
+          </div>
+        )}
+
+        <p role="alert" data-account-error className="mt-2 min-h-[1rem] text-[12px] text-amber-200">{error}</p>
+        <p role="status" data-account-status className="text-[12px] text-muted">{status}</p>
+      </div>
+    </div>,
+    document.body,
+  );
+}

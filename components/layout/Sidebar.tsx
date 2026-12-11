@@ -22,6 +22,7 @@ interface Props {
   onCreateDocument: (projectId: string, title: string) => void;
   onRenameDocument: (docId: string, title: string) => void;
   onDeleteDocument: (docId: string) => void;
+  onOpenAccount: () => void;
 }
 
 /** Inline text field used for both naming a new document and renaming an existing one. */
@@ -66,7 +67,7 @@ const NAV = [
 
 export default function Sidebar({
   projects, activeDocId, creatingIn, activeNav, onNavigate, onSelectDoc, onNewProject, onOpenProject,
-  onStartCreate, onCancelCreate, onCreateDocument, onRenameDocument, onDeleteDocument,
+  onStartCreate, onCancelCreate, onCreateDocument, onRenameDocument, onDeleteDocument, onOpenAccount,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -209,8 +210,9 @@ export default function Sidebar({
             <dl className="mt-2 space-y-1.5 text-muted">
               <div className="flex justify-between"><dt>Appearance</dt><dd className="text-fg">Dark (fixed)</dd></div>
               <div className="flex justify-between"><dt>Autosave</dt><dd className="text-fg">On</dd></div>
-              <div className="flex justify-between"><dt>Account</dt><dd className="text-fg">Local only</dd></div>
+              <div className="flex justify-between"><dt>Account</dt><dd className="text-fg">Local by default</dd></div>
             </dl>
+            <button type="button" data-open-account onClick={() => { setSettingsOpen(false); onOpenAccount(); }} className="mt-2 w-full rounded-md border border-line px-2 py-1.5 text-left font-medium text-fg hover:border-accent/50">Account and backup…</button>
           </div>
         )}
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-elevated text-xs font-medium">DK</span>

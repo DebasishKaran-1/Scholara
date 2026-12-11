@@ -8,7 +8,11 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
     "test": "vitest run",
-    "postinstall": "node scripts/sync-pdfjs-assets.mjs"
+    "postinstall": "node scripts/sync-pdfjs-assets.mjs",
+    "db:start": "scripts/dev-postgres.sh start",
+    "db:stop": "scripts/dev-postgres.sh stop",
+    "db:migrate": "SCHOLARA_DATABASE_URL=$(scripts/dev-postgres.sh url) node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs up",
+    "test:db": "SCHOLARA_TEST_PG=postgres://postgres@127.0.0.1:54329/postgres vitest run tests/db"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

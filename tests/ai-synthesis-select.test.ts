@@ -109,7 +109,7 @@ describe("order, cap and fairness", () => {
   });
   it("a focus ranks inside each source", async () => {
     const r = await ok(["S1", "S2"], { focus: "quote" });
-    expect(r.body.question).toBe("quote");
+    expect(r.body.question).toBe("Synthesize the passages from 2 sources. Focus: quote");
     expect(r.body.passages.filter((p) => p.ref.sourceId === "S1")[0].text).toBe("Alpha quote.");
   });
 });

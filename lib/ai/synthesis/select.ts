@@ -2,7 +2,9 @@ import type { PdfLibraryState } from "../research-context";
 import { applyProjectBoundary, MAX_PDF_PIECES_PER_FILE } from "../research-context";
 import { DEFAULT_BUDGET, type Budget, MAX_PASSAGES } from "../budget";
 import { packContext } from "../context";
+import { MAX_SYNTHESIS_FOCUS } from "../conversation";
 import type { PassageClass, ChatRequestBody, ContextPassage, RetrievalNote } from "../types";
+import type { ContextSkipped } from "../conversation";
 import { collectCandidates, type Candidate, type ResearchSnapshot } from "../retrieval/collect";
 import { rankPassages, type Ranked } from "../retrieval/rank";
 import type { SourceId } from "../../types";
@@ -20,8 +22,11 @@ export const MIN_SYNTHESIS_SOURCES = 2;
 export const MAX_SYNTHESIS_SOURCES = 8;
 /** A synthesis wants breadth: 8 sources × 3 passages = 24, within MAX_PASSAGES. */
 export const MAX_PASSAGES_PER_SOURCE_SYNTHESIS = 3;
-/** Sent as the question when the user gives no focus. */
-export const DEFAULT_SYNTHESIS_QUESTION = "Synthesise what the selected sources say.";
+/** The fixed text of a synthesis turn (plan 9.3): both the stored user message and the request question. Never empty. */
+export const synthesisQuestion = (sources: number, focus?: string): string => {
+  const f = focus?.replace(/\s+/g, " ").trim().slice(0, MAX_SYNTHESIS_FOCUS);
+  return `Synthesize the passages from ${sources} source${sources === 1 ? "" : "s"}.${f ? ` Focus: ${f}` : ""}`;
+};
 
 /** D8: source text and captured records only. Drafts and selections are never sent; notes and paraphrases are off by default. */
 export const SYNTHESIS_CLASSES: ReadonlySet<PassageClass> = new Set<PassageClass>([
@@ -67,7 +72,10 @@ export interface SynthesisSelection {
   counts: { sourcesSelected: number; sourcesWithoutText: number; sourcesOmittedForBudget: number; omitted: number };
   /** Selected ids that are not sources of this project (never read, never sent). */
   ignoredSourceIds: SourceId[];
-  skipped: { pdfsWithoutText: number; pdfsNotSearched: number };
+  /** The same counts a chat report carries, so the stored report has the same shape. */
+  skipped: ContextSkipped;
+  projectId?: string;
+  documentId?: string;
 }
 
 export type SynthesisSelectResult = SynthesisSelection | { ok: false; reason: SelectionFailure; selected: number };
@@ -190,14 +198,15 @@ export async function selectForSynthesis(req: SynthesisRequest): Promise<Synthes
   }
 
   // 3–5. Order inside each source and cap.
+  const focus = req.focus?.replace(/\s+/g, " ").trim().slice(0, MAX_SYNTHESIS_FOCUS) || undefined;
   const createdAt = new Map(snap.evidence.map((e) => [e.id as string, e.createdAt]));
-  const perSource = selected.map((id) => orderWithinSource(bySource.get(id)!, createdAt, req.focus));
+  const perSource = selected.map((id) => orderWithinSource(bySource.get(id)!, createdAt, focus));
 
   // 6. Round-robin across sources.
   const ranked: Ranked<Candidate>[] = roundRobin(perSource).map((item) => ({ item, score: 0 }));
 
   // 7. Pack: greedy over the round-robin order, so every source gets its first passage before any gets a second.
-  const question = req.focus?.trim() || DEFAULT_SYNTHESIS_QUESTION;
+  const question = synthesisQuestion(selected.length, focus);
   const packed = packContext({ question, scope: "project", ranked, history: [], budget, task: "synthesis" });
 
   // Map the packed passages back to their candidates (label + text identify a candidate within one request).
@@ -235,6 +244,48 @@ export async function selectForSynthesis(req: SynthesisRequest): Promise<Synthes
     sources,
     counts: { sourcesSelected: selected.length, sourcesWithoutText, sourcesOmittedForBudget, omitted },
     ignoredSourceIds: ignoredSourceIds as SourceId[],
-    skipped: { pdfsWithoutText: collected.skipped.pdfsWithoutText, pdfsNotSearched },
+    skipped: { ...collected.skipped, pdfsNotSearched, outsideProject: bounded.outside, duplicates: 0 },
+    ...(bounded.project ? { projectId: bounded.project.id } : {}),
+    ...(req.snapshot.activeDocId && bounded.project ? { documentId: req.snapshot.activeDocId } : {}),
   };
+}
+
+/* ---------- the picker: which project sources can be selected ---------- */
+
+export interface SourceOption {
+  id: SourceId;
+  /** "Lovelace (2020)" style label. */
+  label: string;
+  title: string;
+  /** Passages this source could contribute (eligible classes, before the per-source cap). */
+  usablePassages: number;
+  usable: boolean;
+  /** Why a source cannot be selected. */
+  reason?: "no_usable_text";
+  /** Attached to the open document (preselected, up to the maximum). */
+  attached: boolean;
+}
+
+/**
+ * The sources of the active project the user may choose from (decision D1): live sources attached to or cited in the
+ * project's documents, each with whether it has anything usable to send. Sources outside the project are never listed.
+ */
+export async function projectSourceOptions(snapshot: ResearchSnapshot, pdfLibrary: PdfLibraryState): Promise<SourceOption[]> {
+  const bounded = applyProjectBoundary(snapshot);
+  const pdfReady = pdfLibrary === "ready";
+  const snap: ResearchSnapshot = pdfReady ? bounded.snapshot : { ...bounded.snapshot, files: [] };
+  const collected = await collectCandidates(snap, "project");
+  const usable = new Map<string, number>();
+  for (const c of collected.candidates) {
+    const id = c.ref.sourceId;
+    if (id !== undefined && c.text.trim() && c.cls && SYNTHESIS_CLASSES.has(c.cls)) usable.set(id, (usable.get(id) ?? 0) + 1);
+  }
+  const attached = new Set(snapshot.activeDocId ? snap.attachments.filter((a) => a.documentId === snapshot.activeDocId).map((a) => a.sourceId as string) : []);
+  return snap.sources
+    .filter((s) => s.deletedAt === undefined)
+    .map((s) => {
+      const n = usable.get(s.id) ?? 0;
+      const c = collected.candidates.find((x) => x.kind === "source" && x.ref.sourceId === s.id);
+      return { id: s.id, label: c?.label ?? s.title, title: s.title, usablePassages: n, usable: n > 0, ...(n > 0 ? {} : { reason: "no_usable_text" as const }), attached: attached.has(s.id) };
+    });
 }

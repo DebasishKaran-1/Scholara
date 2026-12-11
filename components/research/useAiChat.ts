@@ -2,9 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_BUDGET } from "@/lib/ai/budget";
 import { fetchAiStatus, streamChat } from "@/lib/ai/client/chat-client";
+import { toStoredMessage } from "@/lib/ai/client/chat-state";
 import { askContext, type PendingAnswer, runTurn, type ThreadEntry, type TurnDeps } from "@/lib/ai/client/run-turn";
 import { ConversationStoreError, createMemoryConversationStore } from "@/lib/ai/conversation";
 import type { PdfLibraryState } from "@/lib/ai/research-context";
+import { SYNTHESIS_PROMPT_VERSION } from "@/lib/ai/prompt";
+import { synthesisContext, selectionKey, synthesisLocalReplyText } from "@/lib/ai/synthesis/context";
+import { projectSourceOptions, selectForSynthesis, type SourceOption, type SynthesisSelection } from "@/lib/ai/synthesis/select";
 import type { ResearchSnapshot } from "@/lib/ai/retrieval/collect";
 import type { AiStatus, ChatScope } from "@/lib/ai/types";
 
@@ -34,6 +38,9 @@ export interface UseAiChatArgs {
 }
 
 export const STALL_MS = 60_000;
+
+/** What `sendSynthesis` did. "changed": the research differs from the preview, so the preview was rebuilt and NOTHING was sent. */
+export type SynthesisSendResult = { status: "sent" } | { status: "changed"; preview: SynthesisSelection } | { status: "invalid" };
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `m-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -163,6 +170,52 @@ export function useAiChat(args: UseAiChatArgs) {
     [turnDeps, availability],
   );
 
+  const maxInput = () => (availability.state === "available" ? availability.status.maxInputTokens : DEFAULT_BUDGET.maxInputTokens);
+  const budget = () => ({ maxInputTokens: maxInput(), maxCompletionTokens: DEFAULT_BUDGET.maxCompletionTokens });
+
+  /** The sources of the active project the user may pick from (free, local). */
+  const synthesisSources = useCallback((): Promise<SourceOption[]> => {
+    const a = argsRef.current;
+    return projectSourceOptions(a.getSnapshot(), a.pdfLibrary);
+  }, []);
+
+  /** Preflight (D7): builds the request from the research as it is now. Free, local; nothing is sent and nothing is stored. */
+  const prepareSynthesis = useCallback(
+    (sourceIds: readonly string[], focus: string): Promise<SynthesisSelection | { ok: false; reason: string }> => {
+      const a = argsRef.current;
+      return selectForSynthesis({ snapshot: a.getSnapshot(), pdfLibrary: a.pdfLibrary, sourceIds, focus, budget: budget() });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [availability],
+  );
+
+  /**
+   * Sends a synthesis. The context is rebuilt first and compared with the preview the user saw (D7): if the research changed,
+   * the preview is returned refreshed and no request is made and nothing is stored.
+   */
+  const sendSynthesis = useCallback(
+    async (sourceIds: readonly string[], focus: string, previewKey: string): Promise<SynthesisSendResult> => {
+      const a = argsRef.current;
+      if (!a.documentId || !a.projectId) return { status: "invalid" };
+      const fresh = await selectForSynthesis({ snapshot: a.getSnapshot(), pdfLibrary: a.pdfLibrary, sourceIds, focus, budget: budget() });
+      if (!fresh.ok || fresh.sources.length < 2) return { status: "invalid" };
+      if (selectionKey(fresh) !== previewKey) return { status: "changed", preview: fresh };
+      const stored = { v: 1 as const, sourceIds: fresh.sources.map((x) => x.sourceId as string), ...(focus.trim() ? { focus: focus.replace(/\s+/g, " ").trim().slice(0, 300) } : {}), promptVersion: SYNTHESIS_PROMPT_VERSION };
+      await runTurn(turnDeps, {
+        rawQuestion: fresh.body.question,
+        scope: "project",
+        ids: { projectId: a.projectId, documentId: a.documentId },
+        buildContext: async () => synthesisContext(fresh, a.pdfLibrary),
+        userExtras: { synthesis: stored },
+        localReplyText: synthesisLocalReplyText,
+        finalize: (state, meta) => toStoredMessage(state, { ...meta, synthesis: stored }),
+      });
+      return { status: "sent" };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [turnDeps, availability],
+  );
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   /** Starts an empty conversation for the active document. The previous one stays in memory until reload. */
@@ -193,6 +246,9 @@ export function useAiChat(args: UseAiChatArgs) {
     stalled,
     cooldown,
     send,
+    synthesisSources,
+    prepareSynthesis,
+    sendSynthesis,
     stop,
     newConversation,
   };

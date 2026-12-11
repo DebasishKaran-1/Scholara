@@ -85,7 +85,7 @@ describe("S-AC5 prompt size", () => {
     ["2 sources, 3 passages each", () => request(2, 3)],
     ["8 sources, 3 passages each, long text", () => request(8, 3, { words: 160 })],
     ["8 sources, many tiny passages", () => request(8, 6, { words: 3 })],
-    ["8 sources with a maximum-length focus", () => request(8, 3, { focus: "x".repeat(MAX_QUESTION_CHARS - 1), words: 120 })],
+    ["8 sources with a maximum-length focus (it is capped at 300 characters)", () => request(8, 3, { focus: "x".repeat(MAX_QUESTION_CHARS - 1), words: 120 })],
     ["5 sources with a long focus sentence", () => request(5, 3, { focus: "How do the sources differ on method and sample size? ".repeat(8) })],
   ];
   for (const [name, make] of cases) {

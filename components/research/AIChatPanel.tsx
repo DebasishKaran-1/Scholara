@@ -2,6 +2,7 @@
 import { ArrowUp, Bot, Square } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import AnswerView from "@/components/research/ai/AnswerView";
+import SynthesisComposer from "@/components/research/ai/SynthesisComposer";
 import type { ChatLibrary, ChatNav } from "@/components/research/ai/citation-view";
 import { useAiChat, type UseAiChatArgs } from "@/components/research/useAiChat";
 import type { ChatScope } from "@/lib/ai/types";
@@ -27,6 +28,11 @@ const SCOPES: readonly (readonly [ChatScope, string])[] = [
   ["document", "This document"],
   ["selection", "Selected text"],
   ["project", "This project"],
+];
+type Mode = "ask" | "synthesize";
+const MODES: readonly (readonly [Mode, string])[] = [
+  ["ask", "Ask"],
+  ["synthesize", "Synthesize"],
 ];
 const SCOPE_LABEL: Record<ChatScope, string> = { document: "This document", selection: "Selected text", project: "This project" };
 
@@ -72,6 +78,7 @@ function FirstUseNotice({ provider, onDismiss }: { provider: "groq" | "mock" | n
             <li>source details: title, authors, year, journal and abstract;</li>
             <li>text extracted from your PDFs, with page numbers.</li>
           </ul>
+          <p className="mt-1.5">Synthesize mode sends only the passages of the sources you choose, and shows them to you before you press Send.</p>
           <p className="mt-1.5">
             Nothing from other projects is sent, and each answer lists exactly what was sent. Groq does not keep your inputs by default but may keep logs for up to 30 days (you can opt out in
             Groq&apos;s Data Controls). Free limits are small (about 8,000 tokens a minute and 200,000 a day, shared by your Groq organisation). Conversations are kept only until you reload
@@ -90,6 +97,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   const chat = useAiChat(p);
   const [input, setInput] = useState("");
   const [scope, setScope] = useState<ChatScope>("document");
+  const [mode, setMode] = useState<Mode>("ask");
   const noticeSeen = useSyncExternalStore(subscribeNotice, readNoticeSeen, () => true);
   const endRef = useRef<HTMLDivElement>(null);
   // A hidden panel loses its scroll offset: remember it while shown and put it back when the tab returns (M4-C plan 8.6).
@@ -107,6 +115,17 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   const off = av.state === "off";
   const noSelection = scope === "selection" && !p.selectionText;
   const blocked = off || av.state === "denied" || !p.documentId || noSelection || chat.cooldown > 0 || chat.busy;
+
+  /** Why Send to Groq is unavailable in Synthesize mode (shown in the preflight). */
+  const synthesisBlock = off
+    ? "AI is off on this server."
+    : av.state === "denied"
+      ? av.message
+      : !p.documentId
+        ? "Open a document first."
+        : chat.cooldown > 0
+          ? `Groq's free-tier limit was reached. You can send again in ${chat.cooldown} s.`
+          : null;
 
   const send = async (raw: string) => {
     if (!raw.trim() || blocked) return;
@@ -156,7 +175,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
           m.role === "user" ? (
             <div key={m.id} className="flex flex-col items-end gap-1">
               <div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-elevated px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">{m.text}</div>
-              <span className="text-[10px] text-muted">{SCOPE_LABEL[m.scope ?? "document"]}{notSaved ? " · not saved" : ""}</span>
+              <span className="text-[10px] text-muted">{m.synthesis ? `Synthesis of ${m.synthesis.sourceIds.length} sources` : SCOPE_LABEL[m.scope ?? "document"]}{notSaved ? " · not saved" : ""}</span>
             </div>
           ) : (
             <AnswerView
@@ -170,6 +189,8 @@ export default function AIChatPanel(p: AIChatPanelProps) {
               report={m.context?.report}
               usage={m.usage}
               origin={m.origin}
+              sections={m.sections}
+              synthesis={m.synthesis}
               notSaved={notSaved}
               lib={p.library}
               nav={p.nav}
@@ -183,6 +204,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
             citations={chat.pending.answer.citations}
             flags={chat.pending.answer.flags}
             statements={chat.pending.answer.statements}
+            sections={chat.pending.answer.sections}
             phase={chat.pending.answer.phase}
             stalled={chat.stalled}
             lib={p.library}
@@ -197,6 +219,26 @@ export default function AIChatPanel(p: AIChatPanelProps) {
         {av.state === "denied" && <p role="status" className="mb-2 text-[11px] leading-relaxed text-amber-200">{av.message} The AI Chat panel cannot send the local access token (SCHOLARA_AI_TOKEN).</p>}
         {chat.cooldown > 0 && <p role="status" className="mb-2 text-[11px] leading-relaxed text-amber-200">Groq&apos;s free-tier limit was reached. You can ask again in {chat.cooldown} s.</p>}
         {chat.busyElsewhere && <p role="status" className="mb-2 text-[11px] text-muted">Answering a question in another document…</p>}
+        <div role="group" aria-label="Mode" className="mb-2 mr-2 inline-flex rounded-md border border-line p-0.5">
+          {MODES.map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={mode === v} data-mode={v} onClick={() => setMode(v)} className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${mode === v ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "synthesize" && (
+          <SynthesisComposer
+            key={p.documentId ?? "none"}
+            loadSources={chat.synthesisSources}
+            prepare={chat.prepareSynthesis}
+            send={chat.sendSynthesis}
+            blockedReason={synthesisBlock}
+            busy={chat.busy}
+            documentId={p.documentId}
+          />
+        )}
+        {mode === "ask" && (
+          <>
         <div role="radiogroup" aria-label="Question scope" className="mb-2 inline-flex rounded-md border border-line p-0.5">
           {SCOPES.map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={scope === v} onClick={() => setScope(v)} className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${scope === v ? "bg-elevated text-fg" : "text-muted hover:text-fg"}`}>
@@ -231,6 +273,8 @@ export default function AIChatPanel(p: AIChatPanelProps) {
             </button>
           )}
         </div>
+          </>
+        )}
       </form>
     </div>
   );

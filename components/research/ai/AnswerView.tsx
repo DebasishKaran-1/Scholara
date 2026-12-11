@@ -3,12 +3,14 @@ import { Bot, Info } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import Collapsible from "@/components/ui/Collapsible";
 import type { AnswerError, AnswerPhase } from "@/lib/ai/client/chat-state";
-import type { ContextReport as Report, MessageStatus, StoredCitation, StoredMessage, StoredStatement } from "@/lib/ai/conversation";
+import type { ContextReport as Report, MessageStatus, StoredCitation, StoredMessage, StoredSection, StoredStatement } from "@/lib/ai/conversation";
 import { checkLine, chipChecks, countsLine, DISCLAIMER, groundingCounts, groupTag, TAG_TEXT, TAG_TITLE } from "@/lib/ai/grounding/display";
+import { STRUCTURE_NOTE_TEXT, type StructureNoteCode, structureNotes } from "@/lib/ai/synthesis/structure";
 import type { FinishReason, FlagReason } from "@/lib/ai/types";
 import { type ChatLibrary, type ChatNav, KIND_LABEL, openRef, refState, STATE_NOTE } from "./citation-view";
 import ContextReport from "./ContextReport";
 import EvidenceCard from "./EvidenceCard";
+import { SectionHeader, SynthesisFooter } from "./SynthesisView";
 
 /**
  * One assistant message (M4-B plan §7.2, §8): the AI's words with inline citation chips at the cited positions, flags
@@ -29,6 +31,9 @@ export interface AnswerViewProps {
   usage?: StoredMessage["usage"];
   origin?: StoredMessage["origin"];
   notSaved?: string;
+  /** M4-D: section headings of a synthesis, and what it was asked for. Absent on every chat answer. */
+  sections?: readonly StoredSection[];
+  synthesis?: StoredMessage["synthesis"];
   phase?: AnswerPhase;
   stalled?: boolean;
   lib: ChatLibrary;
@@ -111,8 +116,9 @@ const CLASS_STYLE: Record<StoredStatement["cls"], string> = {
 };
 
 /** The answer as statements: each statement is a span carrying its class; tags and result chips follow it (plan 8.1, 8.2). */
-function StatementBody({ text, statements, citations, flags, lib, nav, onSnapshot, onCard }: { text: string; statements: readonly StoredStatement[]; citations: readonly StoredCitation[]; flags: Flags; lib: ChatLibrary; nav: ChatNav; onSnapshot: (c: StoredCitation) => void; onCard: (c: StoredCitation, s?: StoredStatement) => void }) {
-  const all = plainMarks(citations, flags, lib, nav, onSnapshot).map((m, i) => ({ ...m, i }));
+function StatementBody({ text, statements, citations, flags, lib, nav, onSnapshot, onCard, base = 0, notes, perMarker = false }: { text: string; statements: readonly StoredStatement[]; citations: readonly StoredCitation[]; flags: Flags; lib: ChatLibrary; nav: ChatNav; onSnapshot: (c: StoredCitation) => void; onCard: (c: StoredCitation, s?: StoredStatement) => void; base?: number; notes?: ReadonlyMap<number, readonly StructureNoteCode[]>; perMarker?: boolean }) {
+  // `perMarker` (synthesis, plan C5): every citation chip has its own passage button, so a statement-level button is not added.
+  const all = plainMarks(citations, flags, lib, nav, onSnapshot, perMarker ? (c) => onCard(c, statements.find((st) => st.markers.includes(c.marker))) : undefined).map((m, i) => ({ ...m, i }));
   const sorted = [...statements].sort((a, b) => a.from - b.from);
   const used = new Set<number>();
   const take = (lo: number, hi: number, inclusiveHi: boolean) =>
@@ -136,7 +142,9 @@ function StatementBody({ text, statements, citations, flags, lib, nav, onSnapsho
     if (st.mayStateFact) out.push(<span key={`ft${k}`} data-fact-flag title={TAG_TITLE.fact} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{TAG_TEXT.fact}</span>);
     for (const [j, ck] of chipChecks(st).entries())
       out.push(<span key={`ck${k}-${j}`} data-check-chip={ck.code} title={ck.text} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{checkLine(ck.code)}</span>);
-    if (cites[0]) out.push(<button key={`pb${k}`} type="button" data-passage-button={cites[0].marker} aria-label={`Show the passage cited as ${cites[0].label}`} title="Show the passage as it was sent" onClick={() => onCard(cites[0], st)} className="mr-0.5 rounded px-1 py-px align-baseline text-[11px] text-muted hover:text-fg">passage</button>);
+    for (const code of notes?.get(st.from + base) ?? [])
+      out.push(<span key={`sn${k}-${code}`} data-structure-note={code} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{STRUCTURE_NOTE_TEXT[code]}</span>);
+    if (cites[0] && !perMarker) out.push(<button key={`pb${k}`} type="button" data-passage-button={cites[0].marker} aria-label={`Show the passage cited as ${cites[0].label}`} title="Show the passage as it was sent" onClick={() => onCard(cites[0], st)} className="mr-0.5 rounded px-1 py-px align-baseline text-[11px] text-muted hover:text-fg">passage</button>);
     prev = to;
   });
   if (prev < text.length) out.push(...interleave(text, prev, text.length, take(prev, text.length, true), "tail"));
@@ -144,6 +152,52 @@ function StatementBody({ text, statements, citations, flags, lib, nav, onSnapsho
   const rest = all.filter((m) => !used.has(m.i));
   if (rest.length) out.push(...rest.map((m) => m.node));
   return <>{out}</>;
+}
+
+/**
+ * The text of a synthesis, split at its section headings (plan 11.4). Each section is rendered by the same Body or
+ * StatementBody as a chat answer, on a slice of the text with every offset shifted, so statements, chips and checks behave
+ * exactly as in chat. Marks belong to the section their offset falls in.
+ */
+function SectionedText({ p, onSnapshot, onCard }: { p: AnswerViewProps; onSnapshot: (c: StoredCitation) => void; onCard: (c: StoredCitation, s?: StoredStatement) => void }) {
+  const sections = p.sections ?? [];
+  const text = p.text;
+  const msg = { statements: p.statements ? [...p.statements] : undefined, sections: [...sections], citations: [...p.citations], context: p.report ? { passages: p.report.sent.length, omitted: p.report.omitted, report: p.report } : undefined };
+  const all = p.statements && p.statements.length > 0 ? structureNotes(msg) : [];
+  const noteMap = new Map<number, StructureNoteCode[]>();
+  for (const n of all) if (n.statement !== undefined && p.statements) noteMap.set(p.statements[n.statement].from, [...(noteMap.get(p.statements[n.statement].from) ?? []), n.code]);
+
+  const bounds: { section?: StoredSection; index: number; from: number; to: number }[] = [];
+  if (sections[0] && sections[0].at > 0) bounds.push({ index: -1, from: 0, to: sections[0].at });
+  sections.forEach((s, i) => bounds.push({ section: s, index: i, from: s.at, to: sections[i + 1]?.at ?? text.length + 1 }));
+
+  return (
+    <>
+      {bounds.map((b) => {
+        const last = b.to > text.length;
+        const inRange = (at: number) => at >= b.from && (last ? true : at < b.to);
+        const raw = text.slice(b.from, Math.min(b.to, text.length));
+        const slice = raw.trimEnd();
+        const sts = (p.statements ?? []).filter((st) => inRange(st.from)).map((st) => ({ ...st, from: st.from - b.from, to: st.to - b.from }));
+        const cits = p.citations.filter((c) => inRange(c.at)).map((c) => ({ ...c, at: c.at - b.from, ...(c.from !== undefined ? { from: Math.max(0, c.from - b.from) } : {}) }));
+        const fls = (p.flags ?? []).filter((f) => inRange(f.at)).map((f) => ({ ...f, at: f.at - b.from }));
+        return (
+          <div key={b.index}>
+            {b.section && <SectionHeader section={b.section} index={b.index} notes={all} />}
+            {slice && (
+              <p className="whitespace-pre-wrap">
+                {sts.length > 0 ? (
+                  <StatementBody text={slice} statements={sts} citations={cits} flags={fls} lib={p.lib} nav={p.nav} onSnapshot={onSnapshot} onCard={onCard} base={b.from} notes={noteMap} perMarker />
+                ) : (
+                  <Body text={slice} citations={cits} flags={fls} lib={p.lib} nav={p.nav} onSnapshot={onSnapshot} />
+                )}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 function statusLine(p: AnswerViewProps): string | null {
@@ -177,7 +231,12 @@ export default function AnswerView(p: AnswerViewProps) {
           </p>
         )}
 
-        {p.text && (
+        {p.text && p.sections && p.sections.length > 0 && (
+          <div data-synthesis-text className="text-[13px] leading-relaxed text-fg">
+            <SectionedText p={p} onSnapshot={setSnapshot} onCard={(c, s) => setCard({ c, s })} />
+          </div>
+        )}
+        {p.text && !(p.sections && p.sections.length > 0) && (
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg">
             {p.statements && p.statements.length > 0 ? (
               <StatementBody text={p.text} statements={p.statements} citations={p.citations} flags={p.flags ?? []} lib={p.lib} nav={p.nav} onSnapshot={setSnapshot} onCard={(c, s) => setCard({ c, s })} />
@@ -218,6 +277,10 @@ export default function AnswerView(p: AnswerViewProps) {
             {p.statements === undefined && p.status !== undefined && <p data-legacy-note>Recorded before statement-level checks.</p>}
             <p>{DISCLAIMER}</p>
           </div>
+        )}
+
+        {!local && !streaming && p.synthesis && p.text && (
+          <SynthesisFooter message={{ text: p.text, citations: [...p.citations], statements: p.statements ? [...p.statements] : undefined, sections: p.sections ? [...p.sections] : undefined, synthesis: p.synthesis, context: p.report ? { passages: p.report.sent.length, omitted: p.report.omitted, report: p.report } : undefined }} lib={p.lib} nav={p.nav} />
         )}
 
         {!local && cited.size > 0 && (

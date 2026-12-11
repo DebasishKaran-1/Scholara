@@ -203,6 +203,8 @@ try {
   const input = panel.getByLabel("Message");
   await input.fill("What limits attention?"); await input.press("Enter"); await wait(1500);
   check("Ask mode still sends a chat request (task absent or chat)", bodies.length === n + 1 && bodies.at(-1).task !== "synthesis");
+  const hist = bodies.at(-1).history;
+  check("a follow-up after a synthesis carries it as history: labels, never [P#] markers", hist.length >= 2 && /^Synthesize the passages/.test(hist[0].text) && !/\[P\d+\]/.test(JSON.stringify(hist)) && /\(Vaswani|\(Bengio|\(Hochreiter/.test(JSON.stringify(hist)), JSON.stringify(hist).slice(0, 300));
   check("the page raised no errors", errors.length === 0, errors.join(" | "));
 } finally {
   await browser.close();

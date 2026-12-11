@@ -1,5 +1,5 @@
 import { generateId } from "../documents";
-import type { ChatScope, ClaimCheck, FlagReason, PassageClass, PassageKind, PassageRef, RetrievalNote, StatementClass, UsageReport } from "./types";
+import type { ChatScope, ClaimCheck, FlagReason, PassageClass, PassageKind, PassageRef, RetrievalNote, SectionId, StatementClass, UsageReport } from "./types";
 
 /**
  * AI conversations (approved decision A6, Revision 3).
@@ -142,6 +142,30 @@ export interface ContextReport {
   retrievalNote?: RetrievalNote;
 }
 
+/** M4-D: a section heading the model wrote, kept as an offset into `text` (marker-free). The model's label, never proof. */
+export interface StoredSection {
+  id: SectionId;
+  /** At most MAX_SECTION_TITLE_STORED characters. */
+  title: string;
+  /** Offset in `text` where the section starts. */
+  at: number;
+}
+
+/** M4-D: what a synthesis was asked for. Ids only; titles and labels come from citations and `context.report.sent`. */
+export interface StoredSynthesis {
+  v: 1;
+  /** 2 to 8 source ids. */
+  sourceIds: string[];
+  /** The optional focus the user typed, at most MAX_SYNTHESIS_FOCUS characters. */
+  focus?: string;
+  promptVersion?: number;
+}
+
+export const MAX_SECTION_TITLE_STORED = 60;
+export const MAX_SECTIONS_STORED = 12;
+export const MAX_SYNTHESIS_FOCUS = 300;
+export const MAX_SYNTHESIS_SOURCES_STORED = 8;
+
 export interface StoredMessage {
   id: string;
   role: "user" | "assistant";
@@ -150,6 +174,10 @@ export interface StoredMessage {
   flags?: { reason: FlagReason; raw: string; at: number }[];
   /** M4-C: absent on messages recorded before statement-level checks. */
   statements?: StoredStatement[];
+  /** M4-D, additive and optional (schema version stays 1): sections of a synthesis answer, in order. */
+  sections?: StoredSection[];
+  /** M4-D, additive and optional: present on a synthesis user message and its answer. */
+  synthesis?: StoredSynthesis;
   status: MessageStatus;
   scope?: ChatScope;
   /** "local": a message written by Scholara itself, not by the AI (B-D3). Absent means AI or user. */
@@ -291,7 +319,34 @@ const validStatement = (s: unknown): boolean =>
   (s.checks === undefined ||
     (Array.isArray(s.checks) && s.checks.every((c) => isObj(c) && isStr(c.code) && CHECK_CODES.has(c.code) && isStr(c.text) && (c.marker === undefined || isStr(c.marker)))));
 
-const validRetrieval = (v: unknown) => v === undefined || (isObj(v) && (v.noResearchMatched === undefined || typeof v.noResearchMatched === "boolean") && optInt(v.omitted) && optInt(v.pdfsWithoutText));
+const validRetrieval = (v: unknown) =>
+  v === undefined ||
+  (isObj(v) && (v.noResearchMatched === undefined || typeof v.noResearchMatched === "boolean") && optInt(v.omitted) && optInt(v.pdfsWithoutText) && optInt(v.sourcesSelected) && optInt(v.sourcesWithoutText) && optInt(v.sourcesOmittedForBudget));
+
+const SECTION_IDS = new Set(["common", "differences", "single", "gaps", "interpretation", "other"]);
+/** Strict when present: known id, short title, offsets inside the text and not going backwards. */
+const validSections = (v: unknown, textLength: number): boolean => {
+  if (v === undefined) return true;
+  if (!Array.isArray(v) || v.length > MAX_SECTIONS_STORED) return false;
+  let prev = 0;
+  for (const s of v) {
+    if (!isObj(s) || !isStr(s.id) || !SECTION_IDS.has(s.id) || !isStr(s.title) || s.title.length > MAX_SECTION_TITLE_STORED || !Number.isInteger(s.at)) return false;
+    if ((s.at as number) < prev || (s.at as number) > textLength) return false;
+    prev = s.at as number;
+  }
+  return true;
+};
+const validSynthesis = (v: unknown): boolean =>
+  v === undefined ||
+  (isObj(v) &&
+    v.v === 1 &&
+    Array.isArray(v.sourceIds) &&
+    v.sourceIds.length >= 2 &&
+    v.sourceIds.length <= MAX_SYNTHESIS_SOURCES_STORED &&
+    v.sourceIds.every((id) => isStr(id) && id.length > 0 && id.length <= 128) &&
+    new Set(v.sourceIds).size === v.sourceIds.length &&
+    (v.focus === undefined || (isStr(v.focus) && v.focus.length <= MAX_SYNTHESIS_FOCUS)) &&
+    optInt(v.promptVersion));
 
 function validContext(v: unknown): boolean {
   if (v === undefined) return true;
@@ -308,6 +363,7 @@ function validMessage(v: unknown): v is StoredMessage {
   if (!validContext(v.context)) return false;
   if (!Array.isArray(v.citations)) return false;
   if (v.statements !== undefined && !(Array.isArray(v.statements) && v.statements.every(validStatement))) return false;
+  if (!validSections(v.sections, v.text.length) || !validSynthesis(v.synthesis)) return false;
   return v.citations.every(
     (c) =>
       isObj(c) &&

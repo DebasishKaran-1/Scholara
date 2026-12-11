@@ -1,4 +1,4 @@
-import { DEFAULT_LIMITS, type ContextReport, type MessageStatus, type StoredCitation, type StoredMessage, type StoredPassage, type StoredStatement } from "../conversation";
+import { DEFAULT_LIMITS, type ContextReport, MAX_SECTION_TITLE_STORED, MAX_SECTIONS_STORED, type MessageStatus, type StoredCitation, type StoredMessage, type StoredPassage, type StoredSection, type StoredStatement, type StoredSynthesis } from "../conversation";
 import type { AiErrorCode, AiEvent, FinishReason, FlagReason, LimitCounter, UsageReport } from "../types";
 
 /**
@@ -26,6 +26,8 @@ export interface AnswerState {
   flags: { reason: FlagReason; raw: string; at: number }[];
   /** M4-C: statements in stream order. */
   statements: StoredStatement[];
+  /** M4-D: section headings of a synthesis, in stream order. */
+  sections: StoredSection[];
   /** Highest event `seq` applied: a replayed or duplicated event is ignored (idempotent reducer). */
   lastSeq: number;
   status?: MessageStatus;
@@ -39,7 +41,7 @@ export interface AnswerState {
   serverPassages?: number;
 }
 
-export const initialAnswer = (): AnswerState => ({ phase: "gathering", text: "", citations: [], flags: [], statements: [], lastSeq: 0, warnings: [], mismatch: false });
+export const initialAnswer = (): AnswerState => ({ phase: "gathering", text: "", citations: [], flags: [], statements: [], sections: [], lastSeq: 0, warnings: [], mismatch: false });
 
 /** Context is built and the request is on its way. */
 export const sending = (s: AnswerState): AnswerState => ({ ...s, phase: "waiting" });
@@ -48,7 +50,7 @@ const sameRef = (a: object, b: object) => JSON.stringify(Object.entries(a).sort(
 
 export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPassage[]): AnswerState {
   if (s.phase === "finished") return s;
-  if ((e.type === "citation" || e.type === "flag" || e.type === "statement") && e.seq !== undefined) {
+  if ((e.type === "citation" || e.type === "flag" || e.type === "statement" || e.type === "section") && e.seq !== undefined) {
     if (e.seq <= s.lastSeq) return s;
     s = { ...s, lastSeq: e.seq };
   }
@@ -67,9 +69,13 @@ export function reduceAnswer(s: AnswerState, e: AiEvent, sent: readonly StoredPa
         : {};
       return { ...s, mismatch: s.mismatch || !trusted, citations: [...s.citations, { marker: e.marker, kind: e.kind, ref: { ...e.ref }, label: e.label, at: e.at, quote: trusted ? p.quote : "", ...(e.from !== undefined ? { from: e.from } : {}), ...extra }] };
     }
-    case "section":
-      // Stored and shown from S3 (M4-D plan 14); until then a section event changes nothing, so the stream stays valid.
-      return s;
+    case "section": {
+      // The title and offset are kept as the server sent them, clamped. Offsets inside the text received so far only.
+      if (s.sections.length >= MAX_SECTIONS_STORED) return s;
+      const at = Math.min(Math.max(0, Math.floor(e.at)), s.text.length);
+      const prev = s.sections.at(-1);
+      return { ...s, sections: [...s.sections, { id: e.id, title: e.title.slice(0, MAX_SECTION_TITLE_STORED), at: prev ? Math.max(prev.at, at) : at }] };
+    }
     case "flag":
       return { ...s, flags: [...s.flags, { reason: e.reason, raw: e.raw, at: e.at }] };
     case "warning":
@@ -95,6 +101,8 @@ export function endAnswer(s: AnswerState, stopped: boolean): AnswerState {
 }
 
 export interface MessageMeta {
+  /** M4-D: what a synthesis was asked for (ids only); stored on the answer. */
+  synthesis?: StoredSynthesis;
   id: string;
   createdAt: number;
   report: ContextReport;
@@ -109,6 +117,8 @@ function buildMessage(s: AnswerState, meta: MessageMeta): StoredMessage {
     citations: s.citations,
     ...(s.flags.length ? { flags: s.flags } : {}),
     ...(s.statements.length ? { statements: s.statements } : {}),
+    ...(s.sections.length ? { sections: s.sections } : {}),
+    ...(meta.synthesis ? { synthesis: { ...meta.synthesis, sourceIds: [...meta.synthesis.sourceIds] } } : {}),
     status: s.status ?? "error",
     scope: meta.report.scope,
     // The longer per-passage snapshot lives on citations only (first citation of each marker), to stay within the message size cap.

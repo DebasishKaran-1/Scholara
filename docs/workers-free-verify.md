@@ -36,15 +36,13 @@ npx wrangler deploy
 ```
 `wrangler deploy` prints a `https://scholara.<your-subdomain>.workers.dev` address. Deploying with no secrets yet is fine.
 
-**D. Secrets** (each command asks for the value; paste it):
+**D. Secrets** (three values; each command prompts for the value, which is not echoed. Never paste them into chat, a file in the project, or the command line):
 ```
 npx wrangler secret put SCHOLARA_DATABASE_URL_APP
 npx wrangler secret put SCHOLARA_DATABASE_URL_AUTH
-npx wrangler secret put SCHOLARA_AUTH_MODE        # value: client
-npx wrangler secret put SCHOLARA_OBJECT_STORE     # value: none
 npx wrangler secret put GROQ_API_KEY
-npx wrangler secret put SCHOLARA_APP_URL          # value: your workers.dev address
 ```
+`SCHOLARA_AUTH_MODE=client` and `SCHOLARA_OBJECT_STORE=none` are not secrets; the build script writes them into the generated Worker config as plain settings. `SCHOLARA_APP_URL` is only used in emailed links and is not needed while Resend is not configured.
 
 **E. Measure.** In one terminal (inside `.local/workers-preview`):
 ```

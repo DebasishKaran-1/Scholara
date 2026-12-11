@@ -18,7 +18,7 @@ case "$1" in
     npm install --no-audit --no-fund >/dev/null
     npm install -D @opennextjs/cloudflare wrangler --no-audit --no-fund >/dev/null
     cat > wrangler.jsonc <<'JSON'
-{ "$schema": "node_modules/wrangler/config-schema.json", "name": "scholara", "main": ".open-next/worker.js", "compatibility_date": "2026-06-01", "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"], "assets": { "binding": "ASSETS", "directory": ".open-next/assets" } }
+{ "$schema": "node_modules/wrangler/config-schema.json", "name": "scholara", "main": ".open-next/worker.js", "compatibility_date": "2026-06-01", "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"], "vars": { "SCHOLARA_AUTH_MODE": "client", "SCHOLARA_OBJECT_STORE": "none" }, "assets": { "binding": "ASSETS", "directory": ".open-next/assets" } }
 JSON
     printf 'import { defineCloudflareConfig } from "@opennextjs/cloudflare";\n\nexport default defineCloudflareConfig();\n' > open-next.config.ts
     sed -i '' 's/cacheComponents: true,/cacheComponents: false,/; /partialPrefetching/d' next.config.ts
@@ -37,7 +37,7 @@ PY
     cd "$OUT"
     U="$("$ROOT/scripts/dev-postgres.sh" url)"
     APP="$(echo "$U" | sed 's#//[^@]*@#//scholara_app@#')"; AUTH="$(echo "$U" | sed 's#//[^@]*@#//scholara_auth@#')"
-    printf "SCHOLARA_DATABASE_URL_APP=%s\nSCHOLARA_DATABASE_URL_AUTH=%s\nAI_PROVIDER=mock\nAI_LIMIT_RPM=1000\nAI_LIMIT_TPM=1000000\nAI_LIMIT_RPD=100000\nAI_LIMIT_TPD=10000000\nSCHOLARA_AUTH_MODE=client\nSCHOLARA_OBJECT_STORE=none\n" "$APP" "$AUTH" > .dev.vars
+    printf "SCHOLARA_DATABASE_URL_APP=%s\nSCHOLARA_DATABASE_URL_AUTH=%s\nAI_PROVIDER=mock\nAI_LIMIT_RPM=1000\nAI_LIMIT_TPM=1000000\nAI_LIMIT_RPD=100000\nAI_LIMIT_TPD=10000000\n" "$APP" "$AUTH" > .dev.vars
     exec npx wrangler dev --port 8787 --ip 127.0.0.1 ;;
   *) echo "usage: $0 build|dev"; exit 2 ;;
 esac

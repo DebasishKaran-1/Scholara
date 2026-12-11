@@ -9,10 +9,53 @@ What is already done to make the check likely to pass:
 
 Why not Web Crypto PBKDF2 on the Worker itself: in local workerd 600,000 iterations took about 39 ms and 100,000 about 8 ms, both at or over a 10 ms budget before any other work, and published reports say the production runtime caps PBKDF2 at 100,000 iterations (below the 600,000 that OWASP recommends). Hashing in the browser avoids both limits without weakening anything.
 
-## Steps (free account, no card; nothing here upgrades or bills)
-1. Create the free accounts yourself: Cloudflare (Workers), Neon (database), and optionally Resend. Do not enter a card anywhere. If any page insists on one, stop.
-2. `scripts/workers-preview.sh build` (creates `.local/workers-preview`, nothing deployed).
-3. In `.local/workers-preview`: `npx wrangler login`, then set secrets with `npx wrangler secret put <NAME>` for `SCHOLARA_DATABASE_URL_APP`, `SCHOLARA_DATABASE_URL_AUTH` (Neon **pooled** connection strings for the two roles; run `npm run db:migrate` against Neon first with the owner URL), `SCHOLARA_AUTH_MODE` (value `client`), `SCHOLARA_OBJECT_STORE` (value `none`), `GROQ_API_KEY` (free key), and optionally `RESEND_API_KEY`, `SCHOLARA_MAIL_FROM`, `SCHOLARA_APP_URL`.
-4. `npx wrangler deploy` publishes to a `*.workers.dev` address on the Free plan. This is a test deployment, not production.
-5. In a second terminal run `npx wrangler tail` while you sign up, sign in, sync, and ask the AI a question. Look for `Exceeded CPU` / error 1102 and for each request's CPU time. A pass means no CPU errors across those actions.
-6. If it fails, send me the `wrangler tail` output; the fallback is another free host (see `docs/FREE-TIER.md`).
+## Steps (free accounts, no card; nothing here upgrades or bills)
+Run from the project root (`cd ~/Desktop/Scholara`). If any page asks for a card or offers a paid plan as a required step, stop and tell me.
+
+**A. Accounts (you, in the browser).** Cloudflare (Workers), Neon (Free plan), Groq (free key). Resend is optional for this test (without it sign-up still works and reset reports "email not set up").
+
+**B. Neon database (once).** In the Neon console create a project, then copy the *direct* (non-pooled) connection string of the owner role as `OWNER_URL`.
+```
+SCHOLARA_DATABASE_URL='<OWNER_URL>' node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs up
+```
+The migration creates two login roles with no password. Give them passwords in the Neon SQL editor (use two long random values):
+```
+alter role scholara_app  password '<APP_PASSWORD>';
+alter role scholara_auth password '<AUTH_PASSWORD>';
+```
+Then build the two application URLs from Neon's **pooled** host (the one with `-pooler` in its name), keeping `?sslmode=require` and removing `channel_binding=...` if present:
+`postgres://scholara_app:<APP_PASSWORD>@<pooled-host>/<dbname>?sslmode=require` and the same with `scholara_auth` / `<AUTH_PASSWORD>`.
+(Not verified: the migrations on Neon's non-superuser owner, and the app's TLS connection to Neon from a Worker. My local tests used a local, non-TLS Postgres. If the migration or the first sign-up fails, send me the error.)
+
+**C. Build and deploy the test Worker.**
+```
+scripts/workers-preview.sh build
+cd .local/workers-preview
+npx wrangler login
+npx wrangler deploy
+```
+`wrangler deploy` prints a `https://scholara.<your-subdomain>.workers.dev` address. Deploying with no secrets yet is fine.
+
+**D. Secrets** (each command asks for the value; paste it):
+```
+npx wrangler secret put SCHOLARA_DATABASE_URL_APP
+npx wrangler secret put SCHOLARA_DATABASE_URL_AUTH
+npx wrangler secret put SCHOLARA_AUTH_MODE        # value: client
+npx wrangler secret put SCHOLARA_OBJECT_STORE     # value: none
+npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put SCHOLARA_APP_URL          # value: your workers.dev address
+```
+
+**E. Measure.** In one terminal (inside `.local/workers-preview`):
+```
+npx wrangler tail --format json | tee ../tail.jsonl
+```
+In a browser on the workers.dev address, do this in order: sign up; sign out; sign in; create a project and a document and type a little; turn on sync (Settings → Account) and wait until it says Synced; open the AI panel and ask one question (a real Groq answer); import one PDF; refresh the page. Stop `tail` with Ctrl-C, then from the project root:
+```
+node scripts/summarize-tail.mjs .local/tail.jsonl
+```
+
+**F. Send me:** (1) the output of that command, (2) any red error text from the browser, (3) from the Cloudflare dashboard, Workers & Pages → scholara → Metrics, the **CPU time p50 and p99** numbers and the count of "Exceeded CPU" errors (this is the authoritative number if the tail does not report CPU), (4) the first error if migration, sign-up or sign-in fails.
+A pass means no `exceededCpu` outcomes and no CPU-limit errors across those actions.
+
+**G. Cleanup after the test:** `npx wrangler delete` (removes the Worker; free), and delete the Neon project if you do not want to keep it.

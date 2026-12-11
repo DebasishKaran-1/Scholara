@@ -8,6 +8,9 @@ import { getMailer, type MailMessage, type MailResult } from "./mailer";
  * defaults 90 and 2900, changeable with SCHOLARA_MAIL_DAILY_MAX / _MONTHLY_MAX. When a cap is reached nothing is sent and the
  * caller gets "limit". There is no billing-aware path: the cap is the safeguard against ever exceeding the free allowance.
  */
+export const MAIL_DAY_MS = 24 * 3600_000;
+export const MAIL_MONTH_MS = 30 * 24 * 3600_000;
+export const mailCaps = () => ({ day: cap("SCHOLARA_MAIL_DAILY_MAX", 90), month: cap("SCHOLARA_MAIL_MONTHLY_MAX", 2900) });
 const cap = (name: string, fallback: number) => Math.max(0, Math.floor(Number(process.env[name] ?? fallback)) || fallback);
 
 export async function sendMail(pool: Pool, m: MailMessage): Promise<MailResult> {

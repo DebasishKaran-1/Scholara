@@ -73,7 +73,12 @@ export function guard<A extends unknown[]>(fn: (...args: A) => Promise<Response>
     try {
       return await fn(...args);
     } catch (e) {
-      console.error("[route]", e instanceof Error ? e.message : e);
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("[route]", msg);
+      // Neon's free plan suspends the database when a monthly allowance (compute hours, storage, transfer) is used up.
+      if (/quota|exceeded .*(limit|allowance)|disk full|no space left/i.test(msg) && !/timeout exceeded when trying to connect/i.test(msg)) {
+        return fail(503, "database_quota", "The free database allowance for this period is used up. Your library on this device is not affected; syncing resumes when the allowance renews.");
+      }
       return fail(503, "service_unavailable", "The account service is unavailable right now. Your library on this device is not affected.");
     }
   };

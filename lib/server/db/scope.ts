@@ -18,9 +18,25 @@ export interface UserDb {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Connection errors that mean "the database is waking up or briefly unreachable" (Neon's free plan suspends compute after five idle
+ * minutes; the first connection can take a second or two, and may fail once). Only the connect step is retried, never a statement.
+ */
+const TRANSIENT = /ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|Connection terminated|timeout exceeded when trying to connect|the database system is (starting up|shutting down)/i;
+export async function connectWithRetry(pool: Pool, attempts = 4, baseMs = 400): Promise<PoolClient> {
+  for (let i = 1; ; i++) {
+    try {
+      return await pool.connect();
+    } catch (e) {
+      if (i >= attempts || !TRANSIENT.test(String((e as Error)?.message ?? e))) throw e;
+      await new Promise((r) => setTimeout(r, baseMs * 2 ** (i - 1)));
+    }
+  }
+}
+
 export async function withUser<T>(pool: Pool, userId: string, fn: (db: UserDb) => Promise<T>): Promise<T> {
   if (!UUID.test(userId)) throw new Error("withUser needs a verified user id.");
-  const client: PoolClient = await pool.connect();
+  const client: PoolClient = await connectWithRetry(pool);
   try {
     await client.query("begin");
     await client.query("select set_config('app.user_id', $1, true)", [userId]);
@@ -43,12 +59,12 @@ let authPool: Pool | undefined;
 export function getAppPool(): Pool {
   const url = process.env.SCHOLARA_DATABASE_URL_APP;
   if (!url) throw new Error("SCHOLARA_DATABASE_URL_APP is not set.");
-  return (appPool ??= new Pool({ connectionString: url, max: 10 }));
+  return (appPool ??= new Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 15_000, idleTimeoutMillis: 30_000 }));
 }
 export function getAuthPool(): Pool {
   const url = process.env.SCHOLARA_DATABASE_URL_AUTH;
   if (!url) throw new Error("SCHOLARA_DATABASE_URL_AUTH is not set.");
-  return (authPool ??= new Pool({ connectionString: url, max: 5 }));
+  return (authPool ??= new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 15_000, idleTimeoutMillis: 30_000 }));
 }
 export const databaseConfigured = (): boolean => !!process.env.SCHOLARA_DATABASE_URL_APP && !!process.env.SCHOLARA_DATABASE_URL_AUTH;
 

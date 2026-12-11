@@ -5,7 +5,7 @@ import { appUrl, mailConfigured } from "../mail/mailer";
 import { sendMail } from "../mail/send";
 import { passwordChangedEmail, resetEmail, verifyEmail } from "../mail/templates";
 import { databaseConfigured, getAuthPool } from "../db/scope";
-import { checkRequest, clearedCookie, clientIp, cookieValue, fail, json, readJson, requireAccount, sessionCookie } from "../http";
+import { checkRequest, clearedCookie, clientIp, cookieValue, fail, json, readJson, requireAccount, sessionCookie, guard } from "../http";
 import { hit } from "../rate-limit";
 import { getObjectStore, userPrefix } from "../objects/store";
 
@@ -30,7 +30,7 @@ async function credentials(request: Request): Promise<{ email: string; password:
   return { email: b.email, password: b.password, displayName: typeof b.displayName === "string" ? b.displayName : "" };
 }
 
-export async function handleSignUp(request: Request): Promise<Response> {
+async function handleSignUpImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
@@ -47,7 +47,7 @@ export async function handleSignUp(request: Request): Promise<Response> {
   return json(201, { account: r.account, emailSent }, { "set-cookie": sessionCookie(request, r.token, r.expiresAt) });
 }
 
-export async function handleSignIn(request: Request): Promise<Response> {
+async function handleSignInImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
@@ -62,14 +62,14 @@ export async function handleSignIn(request: Request): Promise<Response> {
   return json(200, { account: r.account }, { "set-cookie": sessionCookie(request, r.token, r.expiresAt) });
 }
 
-export async function handleSignOut(request: Request): Promise<Response> {
+async function handleSignOutImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   if (databaseConfigured()) await signOut(getAuthPool(), cookieValue(request, SESSION_COOKIE));
   return json(200, { ok: true }, { "set-cookie": clearedCookie(request) });
 }
 
-export async function handleSignOutAll(request: Request): Promise<Response> {
+async function handleSignOutAllImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -79,7 +79,7 @@ export async function handleSignOutAll(request: Request): Promise<Response> {
 }
 
 /** Who is signed in. 200 with `account: null` when nobody is, so the page can tell "local only" from "backend missing". */
-export async function handleMe(request: Request): Promise<Response> {
+async function handleMeImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   if (!databaseConfigured()) return json(200, { backend: false, account: null });
@@ -89,7 +89,7 @@ export async function handleMe(request: Request): Promise<Response> {
 }
 
 /** Permanently deletes the account and every row it owns. Requires the password again. */
-export async function handleDeleteAccount(request: Request): Promise<Response> {
+async function handleDeleteAccountImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -110,7 +110,7 @@ const MAIL_FAIL: Record<string, string> = { not_configured: "Email is not set up
 const mailFail = (reason: string) => fail(reason === "not_configured" ? 503 : reason === "limit" ? 429 : 502, reason === "not_configured" ? "email_not_configured" : "email_failed", MAIL_FAIL[reason] ?? MAIL_FAIL.unavailable);
 
 /** Sends (or re-sends) the verification email to the signed-in account. */
-export async function handleVerifyRequest(request: Request): Promise<Response> {
+async function handleVerifyRequestImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -125,7 +125,7 @@ export async function handleVerifyRequest(request: Request): Promise<Response> {
 }
 
 /** Confirms an address from the token in the emailed link. No session needed: the token is the proof. */
-export async function handleVerifyConfirm(request: Request): Promise<Response> {
+async function handleVerifyConfirmImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
@@ -141,7 +141,7 @@ export async function handleVerifyConfirm(request: Request): Promise<Response> {
 }
 
 /** Starts a password reset. The answer never reveals whether the address has an account. */
-export async function handleResetRequest(request: Request): Promise<Response> {
+async function handleResetRequestImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
@@ -159,7 +159,7 @@ export async function handleResetRequest(request: Request): Promise<Response> {
 }
 
 /** Sets a new password from the emailed token, ends all sessions, and tells the owner by email. */
-export async function handleResetConfirm(request: Request): Promise<Response> {
+async function handleResetConfirmImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
@@ -180,3 +180,14 @@ export async function handleResetConfirm(request: Request): Promise<Response> {
   if (row) await sendMail(pool, passwordChangedEmail(row.email));
   return json(200, { ok: true }, { "set-cookie": clearedCookie(request) });
 }
+
+export const handleSignUp = guard(handleSignUpImpl);
+export const handleSignIn = guard(handleSignInImpl);
+export const handleSignOut = guard(handleSignOutImpl);
+export const handleSignOutAll = guard(handleSignOutAllImpl);
+export const handleMe = guard(handleMeImpl);
+export const handleDeleteAccount = guard(handleDeleteAccountImpl);
+export const handleVerifyRequest = guard(handleVerifyRequestImpl);
+export const handleVerifyConfirm = guard(handleVerifyConfirmImpl);
+export const handleResetRequest = guard(handleResetRequestImpl);
+export const handleResetConfirm = guard(handleResetConfirmImpl);

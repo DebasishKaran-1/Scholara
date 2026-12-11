@@ -66,3 +66,15 @@ export async function requireAccount(request: Request): Promise<{ account: Accou
   if (!account || !token) return fail(401, "unauthorized", "Sign in to continue.");
   return { account, token };
 }
+
+/** Wraps a route handler so an unexpected failure (typically the database being unreachable) becomes a clear 503 instead of an empty 500. Local-only use is unaffected. */
+export function guard<A extends unknown[]>(fn: (...args: A) => Promise<Response>): (...args: A) => Promise<Response> {
+  return async (...args: A) => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      console.error("[route]", e instanceof Error ? e.message : e);
+      return fail(503, "service_unavailable", "The account service is unavailable right now. Your library on this device is not affected.");
+    }
+  };
+}

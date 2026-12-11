@@ -2,7 +2,7 @@ import "server-only";
 import { MAX_TITLE_CHARS, validMessage } from "../../ai/conversation";
 import { appendMessage, createConversation, deleteConversation, getConversation, listConversations, renameConversation } from "../dal/conversations";
 import { getAppPool, getAuthPool, withUser } from "../db/scope";
-import { checkRequest, fail, json, readJson, requireAccount } from "../http";
+import { checkRequest, fail, json, readJson, requireAccount, guard } from "../http";
 import { isFileId } from "../objects/store";
 import { hit } from "../rate-limit";
 
@@ -21,7 +21,7 @@ async function gate(request: Request, body: boolean, bucket: string, max: number
   return s;
 }
 
-export async function handleListConversations(request: Request): Promise<Response> {
+async function handleListConversationsImpl(request: Request): Promise<Response> {
   const s = await gate(request, false, "convlist", 240);
   if (s instanceof Response) return s;
   const u = new URL(request.url);
@@ -31,7 +31,7 @@ export async function handleListConversations(request: Request): Promise<Respons
   return json(200, { conversations: await withUser(getAppPool(), s.account.id, (db) => listConversations(db, { projectId, documentId })) });
 }
 
-export async function handleGetConversation(request: Request, id: string): Promise<Response> {
+async function handleGetConversationImpl(request: Request, id: string): Promise<Response> {
   const s = await gate(request, false, "convget", 240);
   if (s instanceof Response) return s;
   if (!idOk(id)) return fail(400, "bad_request", "Invalid id.");
@@ -40,7 +40,7 @@ export async function handleGetConversation(request: Request, id: string): Promi
 }
 
 /** PUT creates the conversation (repeatable). Body: { projectId, documentId?, title, createdAt }. */
-export async function handleCreateConversation(request: Request, id: string): Promise<Response> {
+async function handleCreateConversationImpl(request: Request, id: string): Promise<Response> {
   const s = await gate(request, true, "convwrite", 240);
   if (s instanceof Response) return s;
   if (!idOk(id)) return fail(400, "bad_request", "Invalid id.");
@@ -53,7 +53,7 @@ export async function handleCreateConversation(request: Request, id: string): Pr
   return r === "full" ? fail(413, "limit", "You have reached the conversation limit.") : json(r === "created" ? 201 : 200, { ok: true });
 }
 
-export async function handleAppendMessage(request: Request, id: string): Promise<Response> {
+async function handleAppendMessageImpl(request: Request, id: string): Promise<Response> {
   const s = await gate(request, true, "convwrite", 240);
   if (s instanceof Response) return s;
   if (!idOk(id)) return fail(400, "bad_request", "Invalid id.");
@@ -66,7 +66,7 @@ export async function handleAppendMessage(request: Request, id: string): Promise
   return json(r === "added" ? 201 : 200, { ok: true });
 }
 
-export async function handleRenameConversation(request: Request, id: string): Promise<Response> {
+async function handleRenameConversationImpl(request: Request, id: string): Promise<Response> {
   const s = await gate(request, true, "convwrite", 240);
   if (s instanceof Response) return s;
   if (!idOk(id)) return fail(400, "bad_request", "Invalid id.");
@@ -78,10 +78,17 @@ export async function handleRenameConversation(request: Request, id: string): Pr
   return ok ? json(200, { ok: true }) : fail(404, "not_found", "That conversation is not in your account.");
 }
 
-export async function handleDeleteConversation(request: Request, id: string): Promise<Response> {
+async function handleDeleteConversationImpl(request: Request, id: string): Promise<Response> {
   const s = await gate(request, false, "convwrite", 240);
   if (s instanceof Response) return s;
   if (!idOk(id)) return fail(400, "bad_request", "Invalid id.");
   const ok = await withUser(getAppPool(), s.account.id, (db) => deleteConversation(db, id));
   return ok ? json(200, { ok: true }) : fail(404, "not_found", "That conversation is not in your account.");
 }
+
+export const handleListConversations = guard(handleListConversationsImpl);
+export const handleGetConversation = guard(handleGetConversationImpl);
+export const handleCreateConversation = guard(handleCreateConversationImpl);
+export const handleAppendMessage = guard(handleAppendMessageImpl);
+export const handleRenameConversation = guard(handleRenameConversationImpl);
+export const handleDeleteConversation = guard(handleDeleteConversationImpl);

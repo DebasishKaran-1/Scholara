@@ -2,7 +2,7 @@ import "server-only";
 import { exportConversations } from "../dal/conversations";
 import { importLibrary, liveCounts, pull, push, undoImport } from "../dal/library";
 import { getAppPool, getAuthPool, withUser } from "../db/scope";
-import { checkRequest, fail, json, readJson, requireAccount } from "../http";
+import { checkRequest, fail, json, readJson, requireAccount, guard } from "../http";
 import { hit } from "../rate-limit";
 import { parseWireLibrary } from "../../sync/validate";
 
@@ -16,7 +16,7 @@ async function limited(account: string, bucket: string, max: number, windowMs = 
   return r.allowed ? null : fail(429, "rate_limited", "Too many requests. Try again shortly.", { "retry-after": String(r.retryAfterSeconds) });
 }
 
-export async function handlePush(request: Request): Promise<Response> {
+async function handlePushImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -30,7 +30,7 @@ export async function handlePush(request: Request): Promise<Response> {
   return json(200, await withUser(getAppPool(), s.account.id, (db) => push(db, parsed.value)));
 }
 
-export async function handlePull(request: Request): Promise<Response> {
+async function handlePullImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -43,7 +43,7 @@ export async function handlePull(request: Request): Promise<Response> {
   return json(200, await withUser(getAppPool(), s.account.id, (db) => pull(db, cursor)));
 }
 
-export async function handleImport(request: Request): Promise<Response> {
+async function handleImportImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -60,7 +60,7 @@ export async function handleImport(request: Request): Promise<Response> {
   return json(200, result);
 }
 
-export async function handleUndoImport(request: Request): Promise<Response> {
+async function handleUndoImportImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request, { body: true });
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -72,7 +72,7 @@ export async function handleUndoImport(request: Request): Promise<Response> {
   return json(200, { removed: await withUser(getAppPool(), s.account.id, (db) => undoImport(db, batchId)) });
 }
 
-export async function handleCounts(request: Request): Promise<Response> {
+async function handleCountsImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -81,7 +81,7 @@ export async function handleCounts(request: Request): Promise<Response> {
 }
 
 /** Everything the account owns, as one JSON file (live records only). PDFs are exported by the file store. */
-export async function handleExport(request: Request): Promise<Response> {
+async function handleExportImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -91,3 +91,10 @@ export async function handleExport(request: Request): Promise<Response> {
   const out = { exportedAt: Date.now(), format: "scholara-export-1", account: { email: s.account.email }, conversations: { format: "scholara-ai-conversations", schemaVersion: 1, conversations }, library: { ...all, projects: live(all.projects), documents: live(all.documents), sources: live(all.sources), attachments: live(all.attachments), evidence: live(all.evidence), evidenceLinks: live(all.evidenceLinks), pdfFiles: live(all.pdfFiles) } };
   return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="scholara-export.json"', "cache-control": "no-store" } });
 }
+
+export const handlePush = guard(handlePushImpl);
+export const handlePull = guard(handlePullImpl);
+export const handleImport = guard(handleImportImpl);
+export const handleUndoImport = guard(handleUndoImportImpl);
+export const handleCounts = guard(handleCountsImpl);
+export const handleExport = guard(handleExportImpl);

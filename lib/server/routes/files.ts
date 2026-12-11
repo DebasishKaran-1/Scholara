@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getPdf, listPdfs, markRemoved, markUploaded, usedBytes } from "../dal/files";
 import { getAppPool, getAuthPool, withUser } from "../db/scope";
-import { checkRequest, fail, json, requireAccount } from "../http";
+import { checkRequest, fail, json, requireAccount, guard } from "../http";
 import { getObjectStore, isFileId, pdfKey } from "../objects/store";
 import { hit } from "../rate-limit";
 
@@ -37,7 +37,7 @@ async function readCapped(request: Request, max: number): Promise<Uint8Array | n
 }
 const isPdf = (b: Uint8Array) => new TextDecoder("latin1").decode(b.subarray(0, 1024)).includes("%PDF-");
 
-export async function handleListFiles(request: Request): Promise<Response> {
+async function handleListFilesImpl(request: Request): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   const s = await requireAccount(request);
@@ -46,7 +46,7 @@ export async function handleListFiles(request: Request): Promise<Response> {
   return json(200, { files, usedBytes: used, quotaBytes: quotaBytes() });
 }
 
-export async function handlePutFile(request: Request, id: string): Promise<Response> {
+async function handlePutFileImpl(request: Request, id: string): Promise<Response> {
   const denied = checkRequest(request, { type: "application/pdf" });
   if (denied) return denied;
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
@@ -71,7 +71,7 @@ export async function handlePutFile(request: Request, id: string): Promise<Respo
   return json(200, { ok: true, size: rec.size });
 }
 
-export async function handleGetFile(request: Request, id: string): Promise<Response> {
+async function handleGetFileImpl(request: Request, id: string): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
@@ -98,7 +98,7 @@ export async function handleGetFile(request: Request, id: string): Promise<Respo
 }
 
 /** Removes the stored bytes and marks the record deleted (so other devices remove their copies). */
-export async function handleDeleteFile(request: Request, id: string): Promise<Response> {
+async function handleDeleteFileImpl(request: Request, id: string): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
@@ -131,7 +131,7 @@ async function uploadPreflight(request: Request, id: string) {
 }
 
 /** Where to send the bytes. "signed": a one-object, one-method URL valid for five minutes; "direct": PUT them to this server. */
-export async function handleUploadUrl(request: Request, id: string): Promise<Response> {
+async function handleUploadUrlImpl(request: Request, id: string): Promise<Response> {
   const p = await uploadPreflight(request, id);
   if (p instanceof Response) return p;
   const store = getObjectStore();
@@ -143,7 +143,7 @@ export async function handleUploadUrl(request: Request, id: string): Promise<Res
 }
 
 /** Called after a signed upload. Reads the stored object back and accepts it only if size, PDF header and SHA-256 match the record. */
-export async function handleCompleteUpload(request: Request, id: string): Promise<Response> {
+async function handleCompleteUploadImpl(request: Request, id: string): Promise<Response> {
   const p = await uploadPreflight(request, id);
   if (p instanceof Response) return p;
   const store = getObjectStore();
@@ -159,7 +159,7 @@ export async function handleCompleteUpload(request: Request, id: string): Promis
   return json(200, { ok: true, size: p.rec.size });
 }
 
-export async function handleDownloadUrl(request: Request, id: string): Promise<Response> {
+async function handleDownloadUrlImpl(request: Request, id: string): Promise<Response> {
   const denied = checkRequest(request);
   if (denied) return denied;
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
@@ -174,3 +174,11 @@ export async function handleDownloadUrl(request: Request, id: string): Promise<R
   const signed = store.presign({ method: "GET", key: pdfKey(s.account.id, id), ttlSeconds: 120 });
   return json(200, { mode: "signed", url: signed.url, expiresAt: signed.expiresAt, sha256: rec.sha256, size: rec.size });
 }
+
+export const handleListFiles = guard(handleListFilesImpl);
+export const handlePutFile = guard(handlePutFileImpl);
+export const handleGetFile = guard(handleGetFileImpl);
+export const handleDeleteFile = guard(handleDeleteFileImpl);
+export const handleUploadUrl = guard(handleUploadUrlImpl);
+export const handleCompleteUpload = guard(handleCompleteUploadImpl);
+export const handleDownloadUrl = guard(handleDownloadUrlImpl);

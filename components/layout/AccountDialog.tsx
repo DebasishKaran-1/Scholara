@@ -21,6 +21,8 @@ interface Props {
   /** Saves pending edits and stops autosave from overwriting what is written next. */
   prepareRestore: () => void;
   sync: SyncController;
+  /** From an emailed link (#verify=… or #reset=…). */
+  action?: { kind: "verify" | "reset"; token: string } | null;
 }
 
 const download = (name: string, text: string, type = "application/json") => {
@@ -33,9 +35,11 @@ const download = (name: string, text: string, type = "application/json") => {
 };
 const fmt = (n: { projects?: number; documents?: number; sources?: number; evidence?: number }) => `${n.projects ?? 0} projects, ${n.documents ?? 0} documents, ${n.sources ?? 0} sources, ${n.evidence ?? 0} evidence records`;
 
-export default function AccountDialog({ onClose, getLibrary, prepareRestore, sync }: Props) {
+export default function AccountDialog({ onClose, getLibrary, prepareRestore, sync, action }: Props) {
   const [me, setMe] = useState<Me | null>(null);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">(action?.kind === "reset" ? "signin" : "signin");
+  const [newPassword, setNewPassword] = useState("");
+  const actionRan = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -43,6 +47,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
   const [status, setStatus] = useState("");
   const [report, setReport] = useState<{ batchId: string; report: ImportReport; cloud: Record<string, number>; undone?: boolean } | null>(null);
   const [persistId, setPersistId] = useState<string | null>(() => getPersistAccount());
+  const [resetDone, setResetDone] = useState(false);
   const [confirm, setConfirm] = useState<"restore" | "delete" | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -61,6 +66,16 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     return () => document.removeEventListener("keydown", key);
   }, [refresh, onClose]);
 
+  useEffect(() => {
+    if (action?.kind !== "verify" || actionRan.current) return;
+    actionRan.current = true;
+    void cloud.verifyConfirm(action.token).then((r) => {
+      setStatus(r.ok ? "Your email address is confirmed." : "");
+      setError(r.ok ? "" : r.message);
+      void refresh();
+    });
+  }, [action, refresh]);
+
   const account: CloudAccount | null = me?.backend ? me.account : null;
   const local = localCounts(getLibrary());
 
@@ -68,10 +83,32 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     e.preventDefault();
     setBusy(true);
     setError("");
+    if (mode === "forgot") {
+      const f = await cloud.resetRequest(email);
+      setBusy(false);
+      if (!f.ok) return setError(f.message);
+      return setStatus("If that address has an account, a reset link is on its way. It works once and expires in an hour.");
+    }
     const r = mode === "signin" ? await cloud.signIn(email, password) : await cloud.signUp(email, password);
     setBusy(false);
     if (!r.ok) return setError(r.message);
     setPassword("");
+    if (mode === "signup" && "emailSent" in (r.value as object) && (r.value as { emailSent?: boolean }).emailSent) setStatus("We sent a confirmation link to your email address.");
+    await refresh();
+  };
+
+  const submitReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (action?.kind !== "reset") return;
+    setBusy(true);
+    setError("");
+    const r = await cloud.resetConfirm(action.token, newPassword);
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    setNewPassword("");
+    actionRan.current = true;
+    setResetDone(true);
+    setStatus("Your password was changed and you were signed out everywhere. Sign in with the new password.");
     await refresh();
   };
 
@@ -177,18 +214,29 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
         {me === null && <p role="status" className="mt-3 text-[12px] text-muted">Checking the account server…</p>}
         {me && !me.backend && <p data-no-backend className="mt-3 text-[12px] leading-relaxed text-muted">This copy of Scholara has no account server configured, so it works on this device only. Backup files above still work.</p>}
 
-        {me?.backend && !account && (
-          <form onSubmit={submit} className="mt-3 space-y-2" aria-label={mode === "signin" ? "Sign in" : "Create account"}>
-            <h3 className="text-xs font-medium text-fg">{mode === "signin" ? "Sign in" : "Create an account"}</h3>
+        {action?.kind === "reset" && !resetDone && (
+          <form onSubmit={submitReset} data-reset-form className="mt-3 space-y-2" aria-label="Choose a new password">
+            <h3 className="text-xs font-medium text-fg">Choose a new password</h3>
+            <label className="block text-[11px] text-muted">New password (at least 10 characters)
+              <input type="password" required minLength={10} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} data-reset-password className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
+            </label>
+            <button type="submit" disabled={busy} data-reset-submit className={primary}>Change password</button>
+          </form>
+        )}
+
+        {me?.backend && !account && !(action?.kind === "reset" && !resetDone) && (
+          <form onSubmit={submit} className="mt-3 space-y-2" aria-label={mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Reset password"}>
+            <h3 className="text-xs font-medium text-fg">{mode === "signin" ? "Sign in" : mode === "signup" ? "Create an account" : "Reset your password"}</h3>
             <label className="block text-[11px] text-muted">Email
               <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} data-account-email className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
             </label>
-            <label className="block text-[11px] text-muted">Password{mode === "signup" ? " (at least 10 characters)" : ""}
+            {mode !== "forgot" && <label className="block text-[11px] text-muted">Password{mode === "signup" ? " (at least 10 characters)" : ""}
               <input type="password" required minLength={mode === "signup" ? 10 : 1} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} data-account-password className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
-            </label>
+            </label>}
             <div className="flex items-center gap-3">
-              <button type="submit" disabled={busy} data-account-submit className={primary}>{mode === "signin" ? "Sign in" : "Create account"}</button>
-              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }} className="text-[12px] text-muted underline hover:text-fg">{mode === "signin" ? "Create an account" : "I have an account"}</button>
+              <button type="submit" disabled={busy} data-account-submit className={primary}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</button>
+              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setStatus(""); }} className="text-[12px] text-muted underline hover:text-fg">{mode === "signin" ? "Create an account" : "I have an account"}</button>
+              {mode === "signin" && <button type="button" data-forgot onClick={() => { setMode("forgot"); setError(""); setStatus(""); }} className="text-[12px] text-muted underline hover:text-fg">Forgot password?</button>}
             </div>
           </form>
         )}
@@ -196,6 +244,11 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
         {account && (
           <section className="mt-3 space-y-2 rounded-lg border border-line p-3" aria-label="Your account">
             <h3 className="text-xs font-medium text-fg">Signed in as <span data-account-email-shown>{account.email}</span></h3>
+            {me?.backend && me.mail && (
+              <p data-email-state className="text-[11px] text-muted">
+                {account.emailVerified ? "Email address confirmed." : <>Email address not confirmed. <button type="button" data-send-verify onClick={async () => { const v = await cloud.verifyRequest(); setError(v.ok ? "" : v.message); setStatus(v.ok ? "Confirmation email sent." : ""); }} className="underline hover:text-fg">Send a confirmation email</button></>}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" data-backup-up disabled={busy} onClick={backUp} className={primary}>Back up this library to my account</button>
               <button type="button" data-restore-down disabled={busy} onClick={() => setConfirm("restore")} className={btn}>Add my account&apos;s library to this device…</button>

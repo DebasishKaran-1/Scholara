@@ -78,6 +78,7 @@ export default function Workspace() {
   const pdfChanged = useRef<() => void>(() => {});
   const pdfLib = usePdfLibrary(() => pdfChanged.current());
   const [accountOpen, setAccountOpen] = useState(false);
+  const [emailAction, setEmailAction] = useState<{ kind: "verify" | "reset"; token: string } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
   const [reader, setReader] = useState<{ fileId: string; page: number; excerpt?: string; query?: string; match?: { page: number; index: number } } | null>(null);
@@ -233,6 +234,15 @@ export default function Workspace() {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { persist(); setSaveStatus("saved"); }, 400);
   }, [persist]);
+  // Links in emails carry their token in the URL fragment (#verify=… or #reset=…). Read it once, remove it from the address bar, open the dialog.
+  useEffect(() => {
+    const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash);
+    if (!m) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2] });
+    setAccountOpen(true);
+  }, []);
   const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote, pdf: pdfLib.syncLocal });
   useEffect(() => { notifySync.current = sync.notifyChange; pdfChanged.current = sync.notifyChange; }, [sync.notifyChange]);
   const { syncNow, enabledFor } = sync;
@@ -1009,7 +1019,7 @@ export default function Workspace() {
         />
       )}
 
-      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} sync={sync} />}
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} sync={sync} action={emailAction} />}
       {importDialog && (
         <PdfImportDialog
           sources={liveSources}

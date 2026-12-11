@@ -162,7 +162,8 @@ describe.skipIf(!dbEnabled)("migrations", () => {
       const regclass = async (t: string) => (await db.ownerPool.query("select to_regclass($1) as t", [`public.${t}`])).rows[0].t;
       const last = await rollback(db.ownerUrl, MIGRATIONS);
       expect(last).toBe(v.rows.at(-1).version);
-      expect(await regclass("rate_limits")).toBeNull();
+      expect(await regclass("email_tokens")).toBeNull();
+      expect(await regclass("rate_limits")).not.toBeNull();
       expect(await regclass("projects")).not.toBeNull();
       expect((await migrate(db.ownerUrl, MIGRATIONS)).applied).toEqual([last]);
       // every migration rolls back, newest first, leaving no tables behind

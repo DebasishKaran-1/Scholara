@@ -1,0 +1,79 @@
+import "server-only";
+
+/**
+ * Outgoing email behind a replaceable interface (roadmap: mailer). Resend is the chosen provider; nothing else in the app knows
+ * that. The API key is read from the environment on the server only. When no provider is configured, `send` reports
+ * "not_configured" and callers degrade safely (sign-up still works; reset says email is unavailable). Tests use the memory mailer,
+ * so no real email is ever sent from an automated run.
+ */
+
+export interface MailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+export type MailResult = { ok: true } | { ok: false; reason: "not_configured" | "limit" | "rejected" | "unavailable" };
+export interface Mailer {
+  readonly kind: "resend" | "memory" | "console" | "disabled";
+  send(m: MailMessage): Promise<MailResult>;
+}
+
+export const disabledMailer: Mailer = { kind: "disabled", async send() { return { ok: false, reason: "not_configured" }; } };
+
+/** Keeps messages in a list. For tests. */
+export function createMemoryMailer(): Mailer & { outbox: MailMessage[] } {
+  const outbox: MailMessage[] = [];
+  return { kind: "memory", outbox, async send(m) { outbox.push(m); return { ok: true }; } };
+}
+
+/** Prints messages to the server log instead of sending them. Development only, enabled by SCHOLARA_MAIL_MODE=console. Tokens appear in the log. */
+export const consoleMailer: Mailer = { kind: "console", async send(m) { console.log(`[mail:console] to=${m.to} subject=${m.subject}\n${m.text}`); return { ok: true }; } };
+
+export interface ResendOptions {
+  apiKey: string;
+  from: string;
+  fetchFn?: typeof fetch;
+  endpoint?: string;
+}
+
+/** Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). No SDK dependency: one POST. */
+export function createResendMailer(o: ResendOptions): Mailer {
+  const f = o.fetchFn ?? fetch;
+  return {
+    kind: "resend",
+    async send(m) {
+      try {
+        const res = await f(o.endpoint ?? "https://api.resend.com/emails", {
+          method: "POST",
+          headers: { authorization: `Bearer ${o.apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify({ from: o.from, to: [m.to], subject: m.subject, text: m.text, html: m.html }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (res.ok) return { ok: true };
+        // 4xx other than rate limiting means the message itself was refused (bad address, unverified domain); do not retry blindly.
+        return { ok: false, reason: res.status === 429 || res.status >= 500 ? "unavailable" : "rejected" };
+      } catch {
+        return { ok: false, reason: "unavailable" };
+      }
+    },
+  };
+}
+
+let current: Mailer | undefined;
+export function getMailer(): Mailer {
+  if (current) return current;
+  const key = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.SCHOLARA_MAIL_FROM?.trim();
+  if (key && from) current = createResendMailer({ apiKey: key, from });
+  else if (process.env.SCHOLARA_MAIL_MODE === "console" && process.env.NODE_ENV !== "production") current = consoleMailer;
+  else current = disabledMailer;
+  return current;
+}
+export const setMailer = (m: Mailer | undefined): void => { current = m; };
+export const mailConfigured = (): boolean => getMailer().kind !== "disabled";
+
+/** Public base URL used in links inside emails. */
+export function appUrl(): string {
+  return (process.env.SCHOLARA_APP_URL?.trim() || "http://localhost:3000").replace(/\/+$/, "");
+}

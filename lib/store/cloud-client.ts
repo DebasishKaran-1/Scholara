@@ -6,8 +6,9 @@ export interface CloudAccount {
   id: string;
   email: string;
   displayName: string;
+  emailVerified?: boolean;
 }
-export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null };
+export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean };
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
 
 async function raw<T>(path: string, init: { method: string; body?: BodyInit; type?: string; as: "json" | "bytes" }): Promise<ApiResult<T>> {
@@ -36,6 +37,10 @@ export const cloud = {
   me: () => call<Me>("/api/auth/me"),
   signUp: (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signup", { method: "POST", body: { email, password } }),
   signIn: (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signin", { method: "POST", body: { email, password } }),
+  verifyRequest: () => call<{ ok: true; alreadyVerified?: boolean }>("/api/auth/verify/request", { method: "POST", body: {} }),
+  verifyConfirm: (token: string) => call<{ ok: true }>("/api/auth/verify/confirm", { method: "POST", body: { token } }),
+  resetRequest: (email: string) => call<{ ok: true }>("/api/auth/reset/request", { method: "POST", body: { email } }),
+  resetConfirm: (token: string, password: string) => call<{ ok: true }>("/api/auth/reset/confirm", { method: "POST", body: { token, password } }),
   signOut: () => call<{ ok: true }>("/api/auth/signout", { method: "POST" }),
   signOutAll: () => call<{ ok: true }>("/api/auth/signout-all", { method: "POST" }),
   deleteAccount: (password: string) => call<{ ok: true }>("/api/account/delete", { method: "POST", body: { password } }),

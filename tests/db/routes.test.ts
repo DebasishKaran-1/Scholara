@@ -54,7 +54,7 @@ describe.skipIf(!dbEnabled)("HTTP routes", () => {
     expect(JSON.stringify(await r.json())).not.toMatch(/password|hash/i);
     const me = await (await handleMe(req("/api/auth/me", { cookie: cookieOf(r) }))).json();
     expect(me).toMatchObject({ backend: true, account: { email: "a@example.com" } });
-    expect(await (await handleMe(req("/api/auth/me"))).json()).toEqual({ backend: true, account: null });
+    expect(await (await handleMe(req("/api/auth/me"))).json()).toMatchObject({ backend: true, account: null });
   });
   it("the cookie is Secure behind HTTPS", async () => {
     const r = await handleSignUp(req("/api/auth/signup", { method: "POST", body: { email: "s@example.com", password: "a long enough password" }, headers: { "x-forwarded-proto": "https" } }));

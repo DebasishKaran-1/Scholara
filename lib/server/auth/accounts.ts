@@ -19,6 +19,7 @@ export interface Account {
   id: string;
   email: string;
   displayName: string;
+  emailVerified?: boolean;
 }
 export type AuthError = "invalid_email" | "weak_password" | "email_taken" | "bad_credentials" | "locked";
 export type AuthResult = { ok: true; account: Account; token: string; expiresAt: number } | { ok: false; error: AuthError };
@@ -78,13 +79,13 @@ export async function signIn(pool: Pool, emailRaw: string, password: string): Pr
 export async function sessionAccount(pool: Pool, token: string | undefined): Promise<Account | null> {
   if (!token || token.length > 200) return null;
   const now = Date.now();
-  const r = (await pool.query<{ id: string; email: string; display_name: string; expires_at: string; last_seen_at: string }>(
-    "select u.id, u.email, u.display_name, s.expires_at, s.last_seen_at from sessions s join users u on u.id = s.user_id where s.token_hash = $1",
+  const r = (await pool.query<{ id: string; email: string; display_name: string; email_verified_at: string | null; expires_at: string; last_seen_at: string }>(
+    "select u.id, u.email, u.display_name, u.email_verified_at, s.expires_at, s.last_seen_at from sessions s join users u on u.id = s.user_id where s.token_hash = $1",
     [hashToken(token)],
   )).rows[0];
   if (!r || Number(r.expires_at) <= now) return null;
   if (now - Number(r.last_seen_at) > RENEW_AFTER_MS) await pool.query("update sessions set last_seen_at = $2, expires_at = $3 where token_hash = $1", [hashToken(token), now, now + SESSION_TTL_MS]);
-  return { id: r.id, email: r.email, displayName: r.display_name };
+  return { id: r.id, email: r.email, displayName: r.display_name, emailVerified: r.email_verified_at !== null };
 }
 
 export async function signOut(pool: Pool, token: string | undefined): Promise<void> {
@@ -101,4 +102,23 @@ export async function signOutEverywhere(pool: Pool, userId: string): Promise<voi
 export async function removeAccount(pool: Pool, userId: string): Promise<void> {
   await audit(pool, null, "account_deleted", userId);
   await pool.query("delete from users where id = $1", [userId]);
+}
+
+export async function userByEmail(pool: Pool, emailRaw: string): Promise<{ id: string; email: string } | null> {
+  const r = (await pool.query<{ id: string; email: string }>("select id, email from users where lower(email) = $1", [normEmail(emailRaw)])).rows[0];
+  return r ?? null;
+}
+
+export async function markEmailVerified(pool: Pool, userId: string): Promise<void> {
+  await pool.query("update users set email_verified_at = coalesce(email_verified_at, $2) where id = $1", [userId, Date.now()]);
+  await audit(pool, userId, "email_verified");
+}
+
+/** Sets a new password after a reset: clears the lockout and ends every session. */
+export async function resetPassword(pool: Pool, userId: string, password: string): Promise<"ok" | "weak_password"> {
+  if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return "weak_password";
+  await pool.query("update users set password_hash = $2, failed_logins = 0, locked_until = null where id = $1", [userId, await hashPassword(password)]);
+  await pool.query("delete from sessions where user_id = $1", [userId]);
+  await audit(pool, userId, "password_reset");
+  return "ok";
 }

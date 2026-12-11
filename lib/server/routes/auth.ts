@@ -1,5 +1,9 @@
 import "server-only";
-import { removeAccount, signIn, signOut, signOutEverywhere, signUp, SESSION_COOKIE, type AuthError } from "../auth/accounts";
+import { markEmailVerified, removeAccount, resetPassword, signIn, signOut, signOutEverywhere, signUp, userByEmail, SESSION_COOKIE, type AuthError } from "../auth/accounts";
+import { consumeToken, issueToken } from "../auth/tokens";
+import { appUrl, mailConfigured } from "../mail/mailer";
+import { sendMail } from "../mail/send";
+import { passwordChangedEmail, resetEmail, verifyEmail } from "../mail/templates";
 import { databaseConfigured, getAuthPool } from "../db/scope";
 import { checkRequest, clearedCookie, clientIp, cookieValue, fail, json, readJson, requireAccount, sessionCookie } from "../http";
 import { hit } from "../rate-limit";
@@ -37,7 +41,10 @@ export async function handleSignUp(request: Request): Promise<Response> {
   if (c instanceof Response) return c;
   const r = await signUp(pool, c.email, c.password, c.displayName);
   if (!r.ok) return fail(STATUS[r.error], r.error, MESSAGE[r.error]);
-  return json(201, { account: r.account }, { "set-cookie": sessionCookie(request, r.token, r.expiresAt) });
+  // Best effort: a missing or failing mail provider never blocks sign-up.
+  let emailSent = false;
+  if (mailConfigured()) emailSent = (await sendMail(pool, verifyEmail(r.account.email, appUrl(), await issueToken(pool, r.account.id, "verify")))).ok;
+  return json(201, { account: r.account, emailSent }, { "set-cookie": sessionCookie(request, r.token, r.expiresAt) });
 }
 
 export async function handleSignIn(request: Request): Promise<Response> {
@@ -77,8 +84,8 @@ export async function handleMe(request: Request): Promise<Response> {
   if (denied) return denied;
   if (!databaseConfigured()) return json(200, { backend: false, account: null });
   const s = await requireAccount(request);
-  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null }) : s;
-  return json(200, { backend: true, account: s.account });
+  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null, mail: mailConfigured() }) : s;
+  return json(200, { backend: true, account: s.account, mail: mailConfigured() });
 }
 
 /** Permanently deletes the account and every row it owns. Requires the password again. */
@@ -96,5 +103,80 @@ export async function handleDeleteAccount(request: Request): Promise<Response> {
   if (!again.ok) return fail(again.error === "locked" ? 429 : 401, again.error, MESSAGE[again.error]);
   await removeAccount(pool, s.account.id);
   await getObjectStore().deletePrefix(userPrefix(s.account.id)); // the files go with the account
+  return json(200, { ok: true }, { "set-cookie": clearedCookie(request) });
+}
+
+const MAIL_FAIL: Record<string, string> = { not_configured: "Email is not set up on this server.", limit: "The server has reached its email allowance. Try again later.", rejected: "The email could not be sent.", unavailable: "The email service is unavailable. Try again later." };
+const mailFail = (reason: string) => fail(reason === "not_configured" ? 503 : reason === "limit" ? 429 : 502, reason === "not_configured" ? "email_not_configured" : "email_failed", MAIL_FAIL[reason] ?? MAIL_FAIL.unavailable);
+
+/** Sends (or re-sends) the verification email to the signed-in account. */
+export async function handleVerifyRequest(request: Request): Promise<Response> {
+  const denied = checkRequest(request);
+  if (denied) return denied;
+  const s = await requireAccount(request);
+  if (s instanceof Response) return s;
+  if (s.account.emailVerified) return json(200, { ok: true, alreadyVerified: true });
+  if (!mailConfigured()) return mailFail("not_configured");
+  const pool = getAuthPool();
+  const limit = await hit(pool, `verify:user:${s.account.id}`, 3600_000, 5);
+  if (!limit.allowed) return fail(429, "rate_limited", "Too many requests. Try again later.", { "retry-after": String(limit.retryAfterSeconds) });
+  const sent = await sendMail(pool, verifyEmail(s.account.email, appUrl(), await issueToken(pool, s.account.id, "verify")));
+  return sent.ok ? json(200, { ok: true }) : mailFail(sent.reason);
+}
+
+/** Confirms an address from the token in the emailed link. No session needed: the token is the proof. */
+export async function handleVerifyConfirm(request: Request): Promise<Response> {
+  const denied = checkRequest(request, { body: true });
+  if (denied) return denied;
+  if (!databaseConfigured()) return noBackend();
+  const pool = getAuthPool();
+  const limit = await hit(pool, `confirm:ip:${clientIp(request)}`, 3600_000, 30);
+  if (!limit.allowed) return fail(429, "rate_limited", "Too many attempts. Try again later.", { "retry-after": String(limit.retryAfterSeconds) });
+  const body = await readJson(request, 1024);
+  if (body instanceof Response) return body;
+  const userId = await consumeToken(pool, String((body as Record<string, unknown>)?.token ?? ""), "verify");
+  if (!userId) return fail(400, "invalid_token", "This link is invalid, expired or already used. Request a new one.");
+  await markEmailVerified(pool, userId);
+  return json(200, { ok: true });
+}
+
+/** Starts a password reset. The answer never reveals whether the address has an account. */
+export async function handleResetRequest(request: Request): Promise<Response> {
+  const denied = checkRequest(request, { body: true });
+  if (denied) return denied;
+  if (!databaseConfigured()) return noBackend();
+  if (!mailConfigured()) return mailFail("not_configured");
+  const pool = getAuthPool();
+  const body = await readJson(request, 1024);
+  if (body instanceof Response) return body;
+  const email = String((body as Record<string, unknown>)?.email ?? "").trim().toLowerCase().slice(0, 320);
+  const byIp = await hit(pool, `reset:ip:${clientIp(request)}`, 3600_000, 10);
+  const byEmail = await hit(pool, `reset:email:${email}`, 3600_000, 3);
+  if (!byIp.allowed || !byEmail.allowed) return fail(429, "rate_limited", "Too many requests. Try again later.", { "retry-after": String(Math.max(byIp.retryAfterSeconds, byEmail.retryAfterSeconds)) });
+  const user = email ? await userByEmail(pool, email) : null;
+  if (user) await sendMail(pool, resetEmail(user.email, appUrl(), await issueToken(pool, user.id, "reset")));
+  return json(200, { ok: true });
+}
+
+/** Sets a new password from the emailed token, ends all sessions, and tells the owner by email. */
+export async function handleResetConfirm(request: Request): Promise<Response> {
+  const denied = checkRequest(request, { body: true });
+  if (denied) return denied;
+  if (!databaseConfigured()) return noBackend();
+  const pool = getAuthPool();
+  const limit = await hit(pool, `confirm:ip:${clientIp(request)}`, 3600_000, 30);
+  if (!limit.allowed) return fail(429, "rate_limited", "Too many attempts. Try again later.", { "retry-after": String(limit.retryAfterSeconds) });
+  const body = await readJson(request, 2048);
+  if (body instanceof Response) return body;
+  const b = body as Record<string, unknown>;
+  if (typeof b?.password !== "string") return fail(400, "bad_request", "A new password is required.");
+  // Check the password before spending the token, so a typo does not burn the link.
+  if (b.password.length < 10 || b.password.length > 200) return fail(400, "weak_password", MESSAGE.weak_password);
+  const userId = await consumeToken(pool, String(b.token ?? ""), "reset");
+  if (!userId) return fail(400, "invalid_token", "This link is invalid, expired or already used. Request a new one.");
+  await resetPassword(pool, userId, b.password);
+  await markEmailVerified(pool, userId); // receiving the reset email proves the address
+  const row = (await pool.query<{ email: string }>("select email from users where id = $1", [userId])).rows[0];
+  if (row) await sendMail(pool, passwordChangedEmail(row.email));
   return json(200, { ok: true }, { "set-cookie": clearedCookie(request) });
 }

@@ -43,3 +43,8 @@ next-env.d.ts
 
 # private development database
 /.local/
+
+# Wrangler / Workers local secrets and build output (never commit)
+.dev.vars*
+.wrangler/
+.open-next/

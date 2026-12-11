@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
 import EditorToolbar from "@/components/editor/EditorToolbar";
+import { AiAssisted, aiPassages, clearAiAssisted, insertAiContent } from "@/components/editor/ai-assisted";
+import { insertCitation } from "@/components/editor/insert-citation";
 import { Citation, citationData, citationPos, GhostAutocomplete, refreshCitations } from "@/components/editor/extensions";
 import CitationCard from "@/components/research/CitationCard";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -197,6 +199,7 @@ export default function Workspace() {
       Placeholder.configure({ placeholder: "Start writing…" }),
       // Citations read the library through the ref, so they are always rendered from current metadata.
       Citation.configure({ lookup: (id) => latest.current.sourceMap.get(id), onActivate: (el) => activateCitation.current(el) }),
+      AiAssisted,
       GhostAutocomplete,
     ],
     editorProps: { attributes: { class: "scholara-prose", "aria-label": "Document editor" } },
@@ -713,6 +716,23 @@ export default function Workspace() {
       files: pdfLib.files,
       filesReady: libraryReady,
       documentExists: (id) => projects.some((p) => p.documents.some((d) => d.id === id)),
+    },
+    write: {
+      insertContent: (content) => {
+        if (!editor || !activeDoc) return false;
+        insertAiContent(editor, content);
+        return true;
+      },
+      insertCitation: (sourceId, page) => {
+        if (!editor || !activeDoc) return false;
+        insertCitation(editor, [sourceId], "parenthetical", page !== undefined ? { [sourceId]: String(page) } : {});
+        return true;
+      },
+      aiPassages: () => (editor ? aiPassages(editor) : []),
+      reveal: (from) => editor?.chain().focus().setTextSelection(from + 1).scrollIntoView().run(),
+      clearAiPassages: (ranges) => {
+        if (editor) clearAiAssisted(editor, ranges);
+      },
     },
     nav: {
       openPdf: (fileId, page, quote) => {

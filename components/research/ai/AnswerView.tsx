@@ -34,6 +34,8 @@ export interface AnswerViewProps {
   /** M4-D: section headings of a synthesis, and what it was asked for. Absent on every chat answer. */
   sections?: readonly StoredSection[];
   synthesis?: StoredMessage["synthesis"];
+  /** M4-E E1: inserts this answer into the open document and returns a sentence describing the result. Absent when no document is open. */
+  onInsert?: () => string;
   phase?: AnswerPhase;
   stalled?: boolean;
   lib: ChatLibrary;
@@ -200,6 +202,18 @@ function SectionedText({ p, onSnapshot, onCard }: { p: AnswerViewProps; onSnapsh
   );
 }
 
+function InsertControl({ onInsert }: { onInsert: () => string }) {
+  const [msg, setMsg] = useState("");
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+      <button type="button" data-insert-answer onClick={() => setMsg(onInsert())} className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 font-medium hover:border-accent/50 hover:text-fg">
+        Insert into document
+      </button>
+      <span role="status" data-insert-status>{msg}</span>
+    </div>
+  );
+}
+
 function statusLine(p: AnswerViewProps): string | null {
   if (p.phase && p.phase !== "finished") return null;
   if (p.status === "stopped") return "Stopped. The text so far is kept.";
@@ -282,6 +296,8 @@ export default function AnswerView(p: AnswerViewProps) {
         {!local && !streaming && p.synthesis && p.text && (
           <SynthesisFooter message={{ text: p.text, citations: [...p.citations], statements: p.statements ? [...p.statements] : undefined, sections: p.sections ? [...p.sections] : undefined, synthesis: p.synthesis, context: p.report ? { passages: p.report.sent.length, omitted: p.report.omitted, report: p.report } : undefined }} lib={p.lib} nav={p.nav} />
         )}
+
+        {!local && !streaming && p.text && p.onInsert && <InsertControl onInsert={p.onInsert} />}
 
         {!local && cited.size > 0 && (
           <Collapsible title="Sources cited" count={cited.size}>

@@ -112,6 +112,7 @@ body {
 }
 
 /* Autocomplete ghost text */
+[data-ai-assisted] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); border-radius: 2px; }
 .ghost-suggestion { color: #6f737d; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {

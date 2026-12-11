@@ -6,7 +6,7 @@ import { needsLeadingSpace, needsTrailingSpace, type CitationMode } from "@/lib/
  * phrase and citing it never deletes the phrase. Spaces are added where the surrounding text needs
  * one, and the cursor ends up after the citation so typing carries on.
  */
-export function insertCitation(editor: Editor, ids: string[], mode: CitationMode): void {
+export function insertCitation(editor: Editor, ids: string[], mode: CitationMode, locators: Record<string, string> = {}): void {
   if (ids.length === 0) return;
   const { doc, selection } = editor.state;
   const at = selection.to;
@@ -16,7 +16,7 @@ export function insertCitation(editor: Editor, ids: string[], mode: CitationMode
   const next = doc.textBetween(at, Math.min($at.end(), at + 1), "", "￼");
   const content = [
     ...(needsLeadingSpace(prev) ? [{ type: "text", text: " " }] : []),
-    { type: "citation", attrs: { ids, locators: {}, mode, label: null } },
+    { type: "citation", attrs: { ids, locators, mode, label: null } },
     ...(needsTrailingSpace(next, mode) ? [{ type: "text", text: " " }] : []),
   ];
   editor.chain().focus().insertContentAt(at, content).run();

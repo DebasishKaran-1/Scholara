@@ -79,7 +79,7 @@ try {
 
   // ---------- mode control ----------
   const mode = panel.getByRole("group", { name: "Mode" });
-  check("Ask | Synthesize mode control, Ask selected", (await mode.getByRole("button").allTextContents()).join("|") === "Ask|Synthesize" && (await mode.getByRole("button", { name: "Ask" }).getAttribute("aria-pressed")) === "true");
+  check("Ask | Synthesize mode control, Ask selected", (await mode.getByRole("button").allTextContents()).join("|") === "Ask|Synthesize|Find evidence" && (await mode.getByRole("button", { name: "Ask" }).getAttribute("aria-pressed")) === "true");
   check("the three scopes are unchanged in Ask mode", (await panel.getByRole("radio").allTextContents()).join("|") === "This document|Selected text|This project");
   await mode.getByRole("button", { name: "Synthesize" }).click();
   await wait(600);

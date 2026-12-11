@@ -2,7 +2,11 @@
 import { ArrowUp, Bot, Square } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import AnswerView from "@/components/research/ai/AnswerView";
+import AiAssistedList from "@/components/research/ai/AiAssistedList";
+import EvidenceFinder from "@/components/research/ai/EvidenceFinder";
 import SynthesisComposer from "@/components/research/ai/SynthesisComposer";
+import type { WriteTools } from "@/components/research/ai/write-tools";
+import { planInsertion } from "@/lib/ai/insert/plan";
 import type { ChatLibrary, ChatNav } from "@/components/research/ai/citation-view";
 import { useAiChat, type UseAiChatArgs } from "@/components/research/useAiChat";
 import type { ChatScope } from "@/lib/ai/types";
@@ -19,6 +23,8 @@ export interface AIChatPanelProps extends UseAiChatArgs {
   selectionText: string;
   library: ChatLibrary;
   nav: ChatNav;
+  /** What the tab may write into the open document (M4-E). */
+  write: WriteTools;
   /** False while another right-panel tab is shown (the panel stays mounted but hidden). */
   active?: boolean;
 }
@@ -29,10 +35,11 @@ const SCOPES: readonly (readonly [ChatScope, string])[] = [
   ["selection", "Selected text"],
   ["project", "This project"],
 ];
-type Mode = "ask" | "synthesize";
+type Mode = "ask" | "synthesize" | "find";
 const MODES: readonly (readonly [Mode, string])[] = [
   ["ask", "Ask"],
   ["synthesize", "Synthesize"],
+  ["find", "Find evidence"],
 ];
 const SCOPE_LABEL: Record<ChatScope, string> = { document: "This document", selection: "Selected text", project: "This project" };
 
@@ -98,6 +105,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   const [input, setInput] = useState("");
   const [scope, setScope] = useState<ChatScope>("document");
   const [mode, setMode] = useState<Mode>("ask");
+  const [writes, setWrites] = useState(0);
   const noticeSeen = useSyncExternalStore(subscribeNotice, readNoticeSeen, () => true);
   const endRef = useRef<HTMLDivElement>(null);
   // A hidden panel loses its scroll offset: remember it while shown and put it back when the tab returns (M4-C plan 8.6).
@@ -127,6 +135,16 @@ export default function AIChatPanel(p: AIChatPanelProps) {
           ? `Groq's free-tier limit was reached. You can send again in ${chat.cooldown} s.`
           : null;
 
+  /** E1: inserts a finished answer with real citations, marked AI-assisted. One click, one undo step. */
+  const insertAnswer = (m: { text: string; citations: Parameters<typeof planInsertion>[0]["citations"]; sections?: Parameters<typeof planInsertion>[0]["sections"] }) => (): string => {
+    const live = new Set(p.library.sources.filter((s) => s.deletedAt === undefined).map((s) => s.id));
+    const plan = planInsertion(m, (id) => live.has(id));
+    if (plan.content.length === 0) return "There is nothing to insert.";
+    if (!p.write.insertContent(plan.content)) return "Open a document to insert into.";
+    setWrites((w) => w + 1);
+    return `Inserted after the current paragraph, marked as AI-assisted: ${plan.linked} citation${plan.linked === 1 ? "" : "s"} linked to your sources${plan.unlinked > 0 ? `, ${plan.unlinked} written as plain text because ${plan.unlinked === 1 ? "it has" : "they have"} no source` : ""}. Undo removes it.`;
+  };
+
   const send = async (raw: string) => {
     if (!raw.trim() || blocked) return;
     setInput("");
@@ -144,6 +162,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={listRef} onScroll={(e) => { if (active) savedScroll.current = e.currentTarget.scrollTop; }} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
+        {p.documentId && <AiAssistedList key={p.documentId} write={p.write} version={writes} />}
         {!noticeSeen && av.state !== "off" && <FirstUseNotice provider={av.state === "available" ? av.status.provider : null} onDismiss={dismissNotice} />}
 
         {!empty && p.documentTitle && (
@@ -191,6 +210,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
               origin={m.origin}
               sections={m.sections}
               synthesis={m.synthesis}
+              onInsert={p.documentId && m.status !== "error" ? insertAnswer(m) : undefined}
               notSaved={notSaved}
               lib={p.library}
               nav={p.nav}
@@ -237,6 +257,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
             documentId={p.documentId}
           />
         )}
+        {mode === "find" && <EvidenceFinder getSnapshot={p.getSnapshot} getSelection={p.getSelection} write={p.write} nav={p.nav} documentOpen={!!p.documentId} documentId={p.documentId} />}
         {mode === "ask" && (
           <>
         <div role="radiogroup" aria-label="Question scope" className="mb-2 inline-flex rounded-md border border-line p-0.5">

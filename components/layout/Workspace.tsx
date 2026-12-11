@@ -78,7 +78,7 @@ export default function Workspace() {
   const pdfChanged = useRef<() => void>(() => {});
   const pdfLib = usePdfLibrary(() => pdfChanged.current());
   const [accountOpen, setAccountOpen] = useState(false);
-  const [emailAction, setEmailAction] = useState<{ kind: "verify" | "reset"; token: string } | null>(null);
+  const [emailAction, setEmailAction] = useState<{ kind: "verify" | "reset"; token: string; email?: string } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
   const [reader, setReader] = useState<{ fileId: string; page: number; excerpt?: string; query?: string; match?: { page: number; index: number } } | null>(null);
@@ -238,10 +238,10 @@ export default function Workspace() {
   // Runs on load and whenever the fragment changes (a link opened in a tab where Scholara is already loaded).
   useEffect(() => {
     const read = () => {
-      const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash);
+      const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})(?:&email=([^&]{3,320}))?$/.exec(window.location.hash);
       if (!m) return;
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
-      setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2] });
+      setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2], email: m[3] ? (() => { try { return decodeURIComponent(m[3]); } catch { return undefined; } })() : undefined });
       setAccountOpen(true);
     };
     const t = window.setTimeout(read, 0);

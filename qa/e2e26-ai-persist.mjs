@@ -3,7 +3,7 @@
 // conversation; a second device and a second account (isolation); a new conversation keeps the old one reachable in
 // "Earlier conversations"; another document of the same project does not show it; switching off stops saving.
 //   BROWSER=webkit node --experimental-strip-types e2e26-ai-persist.mjs   (skips when the server has no database)
-import { launch, openTab, recorder, seededPage, src, T0 } from "./m3i-lib.mjs";
+import { postCreds, launch, openTab, recorder, seededPage, src, T0 } from "./m3i-lib.mjs";
 
 const { check, summary } = recorder("ai-persist");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,7 +98,8 @@ try {
 
   // 7. other accounts see nothing
   const E = await seededPage(browser, { state });
-  const other = await E.page.evaluate(async () => { await fetch("/api/auth/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: `other-${Date.now()}@example.com`, password: "another long password" }) }); return (await (await fetch("/api/conversations?projectId=p1")).json()).conversations; });
+  await postCreds(E.page, "/api/auth/signup", `other-${Date.now()}@example.com`, "another long password");
+  const other = await E.page.evaluate(async () => (await (await fetch("/api/conversations?projectId=p1")).json()).conversations);
   check("a different account sees none of these conversations", Array.isArray(other) && other.length === 0);
   const peek = await E.page.evaluate(async (id) => (await fetch(`/api/conversations/${id}`)).status, c1.id);
   check("and cannot read one by id", peek === 404);

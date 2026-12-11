@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { getPdf, listPdfs, markRemoved, markUploaded, usedBytes } from "../dal/files";
 import { getAppPool, getAuthPool, withUser } from "../db/scope";
 import { checkRequest, fail, json, requireAccount, guard } from "../http";
-import { getObjectStore, isFileId, pdfKey } from "../objects/store";
+import { storageEnabled, getObjectStore, isFileId, pdfKey } from "../objects/store";
 import { hit } from "../rate-limit";
 
 /** File routes (M6-E). Same-origin, session only, owner only. The key is built from the session's user id, never from the request. */
@@ -43,12 +43,13 @@ async function handleListFilesImpl(request: Request): Promise<Response> {
   const s = await requireAccount(request);
   if (s instanceof Response) return s;
   const { files, used } = await withUser(getAppPool(), s.account.id, async (db) => ({ files: await listPdfs(db), used: await usedBytes(db) }));
-  return json(200, { files, usedBytes: used, quotaBytes: quotaBytes() });
+  return json(200, { files, usedBytes: used, quotaBytes: quotaBytes(), storage: storageEnabled() ? "available" : "unavailable" });
 }
 
 async function handlePutFileImpl(request: Request, id: string): Promise<Response> {
   const denied = checkRequest(request, { type: "application/pdf" });
   if (denied) return denied;
+  if (!storageEnabled()) return fail(501, "storage_unavailable", "Cloud PDF storage is not enabled on this server. Your PDFs stay on this device.");
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
   const s = await requireAccount(request);
   if (s instanceof Response) return s;
@@ -118,6 +119,7 @@ const SIGNED_TTL_SECONDS = 300;
 async function uploadPreflight(request: Request, id: string) {
   const denied = checkRequest(request);
   if (denied) return denied;
+  if (!storageEnabled()) return fail(501, "storage_unavailable", "Cloud PDF storage is not enabled on this server. Your PDFs stay on this device.");
   if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
   const s = await requireAccount(request);
   if (s instanceof Response) return s;

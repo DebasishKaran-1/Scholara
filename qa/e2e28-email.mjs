@@ -1,7 +1,7 @@
 // M6: email confirmation and password reset in the browser. Needs a server with a database and
 // SCHOLARA_MAIL_MODE=file SCHOLARA_MAIL_DIR=<dir> (set MAIL_DIR to the same dir here). Nothing is sent anywhere.
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { launch, recorder, BASE } from "./m3i-lib.mjs";
+import { launch, recorder, BASE, postCreds } from "./m3i-lib.mjs";
 
 const { check, summary } = recorder("email");
 const dir = process.env.MAIL_DIR;
@@ -9,7 +9,7 @@ if (!dir) { console.log("email: skipped (set MAIL_DIR to the server's SCHOLARA_M
 const box = `${dir}/outbox.jsonl`;
 rmSync(box, { force: true });
 const mails = () => (existsSync(box) ? readFileSync(box, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-const link = (m, kind) => m.text.match(new RegExp(`https?://[^\\s]+/#${kind}=[A-Za-z0-9_-]+`))[0];
+const link = (m, kind) => m.text.match(new RegExp(`https?://[^\\s]+/#${kind}=[A-Za-z0-9_-]+(?:&email=[^\\s]+)?`))[0];
 const email = `mail${Date.now()}@example.com`;
 const PW = "a long enough password", NEW = "a brand new password";
 
@@ -64,10 +64,10 @@ try {
   // the first browser's session was ended everywhere
   const me = await page.evaluate(async () => (await (await fetch("/api/auth/me")).json()).account);
   check("the other signed-in browser was signed out", me === null);
-  const okNew = await p3.evaluate(async ([e, pw]) => (await fetch("/api/auth/signin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: e, password: pw }) })).status, [email, NEW]);
-  const okOld = await p3.evaluate(async ([e, pw]) => (await fetch("/api/auth/signin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: e, password: pw }) })).status, [email, PW]);
+  const okNew = await postCreds(p3, "/api/auth/signin", email, NEW);
+  const okOld = await postCreds(p3, "/api/auth/signin", email, PW);
   check("the new password signs in and the old one does not", okNew === 200 && okOld === 401);
-  const again = await p3.evaluate(async (t) => (await fetch("/api/auth/reset/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: t, password: "yet another password" }) })).status, resetUrl.split("#reset=")[1]);
+  const again = await postCreds(p3, "/api/auth/reset/confirm", email, "yet another password", { token: resetUrl.split("#reset=")[1].split("&")[0] });
   check("the reset link cannot be used twice", again === 400);
   check("no page errors", errors.length === 0, errors.join(" | "));
 } finally { await browser.close(); }

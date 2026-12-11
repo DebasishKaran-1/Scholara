@@ -40,3 +40,9 @@ Orphan cleanup: `cleanupOrphans()` in `lib/server/objects/orphans.ts` deletes ob
 ## Verification status
 
 Verified: SigV4 signing against the AWS-documented presigned-URL vector; the R2 client, signed flow, tamper/expiry/other-account refusals, orphan cleanup and account deletion against a local signature-checking S3 fake. **Not verified against real R2 or real Resend** (no credentials in this environment); first real use should be a small manual check of upload, download, CORS and one delivered email.
+
+## Hosting-related settings
+| Variable | Purpose |
+|---|---|
+| `SCHOLARA_AUTH_MODE=client` | The browser stretches the password (PBKDF2-SHA256, 1,000,000 iterations) and the server verifies a salted HMAC of the result. For hosts with a small CPU budget. Default `server` (scrypt on the server). A deployment uses one mode; accounts made in the other mode must reset their password. |
+| `SCHOLARA_OBJECT_STORE=none` | No cloud PDF storage; PDFs stay on each device. For hosts with no disk and no free object store. |

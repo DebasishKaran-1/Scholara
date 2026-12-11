@@ -8,7 +8,7 @@ export interface CloudAccount {
   displayName: string;
   emailVerified?: boolean;
 }
-export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean };
+export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean; authMode?: "server" | "client" };
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
 
 async function raw<T>(path: string, init: { method: string; body?: BodyInit; type?: string; as: "json" | "bytes" }): Promise<ApiResult<T>> {
@@ -33,17 +33,29 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown })
   }
 }
 
+let authMode: "server" | "client" = "server";
+/** The body fields that carry a password: the password itself, or its browser-side stretch when the server runs in client mode. */
+async function secret(email: string, password: string): Promise<{ password: string; kdf?: string }> {
+  if (authMode !== "client") return { password };
+  const { deriveClientKey, CLIENT_KDF } = await import("./client-kdf");
+  return { password: await deriveClientKey(email, password), kdf: CLIENT_KDF };
+}
+
 export const cloud = {
-  me: () => call<Me>("/api/auth/me"),
-  signUp: (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signup", { method: "POST", body: { email, password } }),
-  signIn: (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signin", { method: "POST", body: { email, password } }),
+  me: async () => {
+    const r = await call<Me>("/api/auth/me");
+    if (r.ok && r.value.backend && r.value.authMode) authMode = r.value.authMode;
+    return r;
+  },
+  signUp: async (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signup", { method: "POST", body: { email, ...(await secret(email, password)) } }),
+  signIn: async (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signin", { method: "POST", body: { email, ...(await secret(email, password)) } }),
   verifyRequest: () => call<{ ok: true; alreadyVerified?: boolean }>("/api/auth/verify/request", { method: "POST", body: {} }),
   verifyConfirm: (token: string) => call<{ ok: true }>("/api/auth/verify/confirm", { method: "POST", body: { token } }),
   resetRequest: (email: string) => call<{ ok: true }>("/api/auth/reset/request", { method: "POST", body: { email } }),
-  resetConfirm: (token: string, password: string) => call<{ ok: true }>("/api/auth/reset/confirm", { method: "POST", body: { token, password } }),
+  resetConfirm: async (token: string, email: string, password: string) => call<{ ok: true }>("/api/auth/reset/confirm", { method: "POST", body: { token, ...(await secret(email, password)) } }),
   signOut: () => call<{ ok: true }>("/api/auth/signout", { method: "POST" }),
   signOutAll: () => call<{ ok: true }>("/api/auth/signout-all", { method: "POST" }),
-  deleteAccount: (password: string) => call<{ ok: true }>("/api/account/delete", { method: "POST", body: { password } }),
+  deleteAccount: async (email: string, password: string) => call<{ ok: true }>("/api/account/delete", { method: "POST", body: await secret(email, password) }),
   counts: () => call<{ counts: Record<keyof WireLibrary, number> }>("/api/sync/counts"),
   importBatch: (batchId: string, library: WireLibrary) => call<{ report: ImportReport; counts: Record<keyof WireLibrary, number> }>("/api/import/batch", { method: "POST", body: { batchId, library } }),
   undoImport: (batchId: string) => call<{ removed: Record<keyof WireLibrary, number> }>("/api/import/undo", { method: "POST", body: { batchId } }),
@@ -74,7 +86,7 @@ async function signed<T>(url: string, method: "PUT" | "GET", opts: { body?: Arra
 }
 
 export const filesApi = {
-  list: () => call<{ files: import("./pdf-sync").ServerPdf[]; usedBytes: number; quotaBytes: number }>("/api/files"),
+  list: () => call<{ files: import("./pdf-sync").ServerPdf[]; usedBytes: number; quotaBytes: number; storage?: "available" | "unavailable" }>("/api/files"),
   pushMeta: (lib: Pick<WireLibrary, "pdfFiles">) => call<PushResult>("/api/sync/push", { method: "POST", body: lib }),
   /**
    * Uploads through a signed URL straight to storage when the server offers one, then asks the server to verify it. If the direct

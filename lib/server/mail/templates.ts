@@ -13,6 +13,6 @@ const wrap = (to: string, subject: string, lines: string[], link?: { href: strin
 export const verifyEmail = (to: string, base: string, token: string): MailMessage =>
   wrap(to, "Confirm your email for Scholara", ["Confirm this email address to finish setting up your Scholara account. The link works once and expires in 24 hours."], { href: `${base}/#verify=${token}`, label: "Confirm email" });
 export const resetEmail = (to: string, base: string, token: string): MailMessage =>
-  wrap(to, "Reset your Scholara password", ["Someone asked to reset the password for this Scholara account. The link works once and expires in 1 hour. Using it signs you out everywhere."], { href: `${base}/#reset=${token}`, label: "Choose a new password" });
+  wrap(to, "Reset your Scholara password", ["Someone asked to reset the password for this Scholara account. The link works once and expires in 1 hour. Using it signs you out everywhere."], { href: `${base}/#reset=${token}&email=${encodeURIComponent(to)}`, label: "Choose a new password" });
 export const passwordChangedEmail = (to: string): MailMessage =>
   wrap(to, "Your Scholara password was changed", ["The password for your Scholara account was just changed and all sessions were signed out.", "If this was not you, reset your password again and check your email account."]);

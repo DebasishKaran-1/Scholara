@@ -22,7 +22,7 @@ interface Props {
   prepareRestore: () => void;
   sync: SyncController;
   /** From an emailed link (#verify=… or #reset=…). */
-  action?: { kind: "verify" | "reset"; token: string } | null;
+  action?: { kind: "verify" | "reset"; token: string; email?: string } | null;
 }
 
 const download = (name: string, text: string, type = "application/json") => {
@@ -102,7 +102,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     if (action?.kind !== "reset") return;
     setBusy(true);
     setError("");
-    const r = await cloud.resetConfirm(action.token, newPassword);
+    const r = await cloud.resetConfirm(action.token, action.email ?? "", newPassword);
     setBusy(false);
     if (!r.ok) return setError(r.message);
     setNewPassword("");
@@ -176,7 +176,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
 
   const doDelete = async () => {
     setBusy(true);
-    const r = await cloud.deleteAccount(deletePassword);
+    const r = await cloud.deleteAccount(account?.email ?? "", deletePassword);
     setBusy(false);
     if (!r.ok) return setError(r.message);
     sync.disable();

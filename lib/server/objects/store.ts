@@ -91,11 +91,16 @@ export function createFsObjectStore(root: string): ObjectStore {
 }
 export const exists = async (root: string, key: string): Promise<boolean> => stat(join(resolve(root), key)).then(() => true, () => false);
 
+/** SCHOLARA_OBJECT_STORE=none: no cloud PDF storage (for hosts without a disk and without a free object store). PDFs stay on each device. */
+export const storageEnabled = (): boolean => process.env.SCHOLARA_OBJECT_STORE !== "none";
+const noStore: ObjectStore = { async put() { throw new Error("object storage is disabled"); }, async get() { return null; }, async delete() {}, async deletePrefix() {}, async list() { return []; } };
+
 let shared: ObjectStore | undefined;
 /** R2 when its four variables are set (private bucket, server-side credentials); otherwise a directory on the server's disk. */
 export function getObjectStore(): ObjectStore {
   if (shared) return shared;
   const e = process.env;
+  if (!storageEnabled()) return (shared = noStore);
   if (e.R2_ACCOUNT_ID && e.R2_BUCKET && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY) {
     shared = createR2ObjectStore({ accountId: e.R2_ACCOUNT_ID, bucket: e.R2_BUCKET, accessKeyId: e.R2_ACCESS_KEY_ID, secretAccessKey: e.R2_SECRET_ACCESS_KEY, endpoint: e.R2_ENDPOINT || undefined });
   } else shared = createFsObjectStore(e.SCHOLARA_OBJECT_DIR ?? join(process.cwd(), ".local", "objects"));

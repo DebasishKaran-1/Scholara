@@ -25,7 +25,7 @@ export interface ServerPdf {
   deletedAt?: number;
 }
 export interface PdfSyncApi {
-  list(): Promise<ApiResult<{ files: ServerPdf[]; usedBytes: number; quotaBytes: number }>>;
+  list(): Promise<ApiResult<{ files: ServerPdf[]; usedBytes: number; quotaBytes: number; storage?: "available" | "unavailable" }>>;
   pushMeta(lib: Pick<WireLibrary, "pdfFiles">): Promise<ApiResult<unknown>>;
   upload(id: string, bytes: ArrayBuffer): Promise<ApiResult<unknown>>;
   download(id: string): Promise<ApiResult<ArrayBuffer>>;
@@ -50,10 +50,12 @@ export interface PdfSyncResult {
   /** The request never reached the server. */
   offline: boolean;
   unauthorized: boolean;
+  /** The server has no cloud PDF storage (by design on some free hosts): files stay on each device and nothing is reported as a problem. */
+  storageUnavailable: boolean;
 }
 
 export async function syncPdfs(api: PdfSyncApi, local: PdfSyncLocal, known: Record<string, string>, sha256: (b: Uint8Array) => Promise<string>, now: number): Promise<PdfSyncResult> {
-  const out: PdfSyncResult = { known: { ...known }, uploaded: 0, downloaded: 0, removedHere: 0, removedThere: 0, problems: [], quotaReached: false, offline: false, unauthorized: false };
+  const out: PdfSyncResult = { known: { ...known }, uploaded: 0, downloaded: 0, removedHere: 0, removedThere: 0, problems: [], quotaReached: false, offline: false, unauthorized: false, storageUnavailable: false };
   const listed = await api.list();
   if (!listed.ok) {
     out.offline = listed.status === 0;
@@ -61,6 +63,7 @@ export async function syncPdfs(api: PdfSyncApi, local: PdfSyncLocal, known: Reco
     out.problems.push(listed.message);
     return out;
   }
+  if (listed.value.storage === "unavailable") { out.storageUnavailable = true; return out; }
   const here = await local.list();
   const there = new Map(listed.value.files.map((f) => [f.id, f]));
   const hereIds = new Set(here.map((f) => f.id));

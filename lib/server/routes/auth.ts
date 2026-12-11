@@ -1,5 +1,6 @@
 import "server-only";
 import { markEmailVerified, removeAccount, resetPassword, signIn, signOut, signOutEverywhere, signUp, userByEmail, SESSION_COOKIE, type AuthError } from "../auth/accounts";
+import { authMode, CLIENT_KDF, isClientKey } from "../auth/password";
 import { consumeToken, issueToken } from "../auth/tokens";
 import { appUrl, mailConfigured } from "../mail/mailer";
 import { sendMail } from "../mail/send";
@@ -27,6 +28,7 @@ async function credentials(request: Request): Promise<{ email: string; password:
   if (body instanceof Response) return body;
   const b = body as Record<string, unknown>;
   if (typeof b?.email !== "string" || typeof b?.password !== "string" || b.email.length > 320) return fail(400, "bad_request", "Email and password are required.");
+  if (authMode() === "client" && (b.kdf !== CLIENT_KDF || !isClientKey(b.password))) return fail(400, "bad_request", "This server expects the password to be prepared by the app. Reload the page and try again.");
   return { email: b.email, password: b.password, displayName: typeof b.displayName === "string" ? b.displayName : "" };
 }
 
@@ -84,8 +86,8 @@ async function handleMeImpl(request: Request): Promise<Response> {
   if (denied) return denied;
   if (!databaseConfigured()) return json(200, { backend: false, account: null });
   const s = await requireAccount(request);
-  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null, mail: mailConfigured() }) : s;
-  return json(200, { backend: true, account: s.account, mail: mailConfigured() });
+  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null, mail: mailConfigured(), authMode: authMode() }) : s;
+  return json(200, { backend: true, account: s.account, mail: mailConfigured(), authMode: authMode() });
 }
 
 /** Permanently deletes the account and every row it owns. Requires the password again. */
@@ -98,6 +100,7 @@ async function handleDeleteAccountImpl(request: Request): Promise<Response> {
   if (body instanceof Response) return body;
   const password = (body as Record<string, unknown>)?.password;
   if (typeof password !== "string") return fail(400, "bad_request", "Enter your password to delete the account.");
+  if (authMode() === "client" && ((body as Record<string, unknown>).kdf !== CLIENT_KDF || !isClientKey(password))) return fail(400, "bad_request", "Reload the page and try again.");
   const pool = getAuthPool();
   const again = await signIn(pool, s.account.email, password);
   if (!again.ok) return fail(again.error === "locked" ? 429 : 401, again.error, MESSAGE[again.error]);
@@ -171,7 +174,7 @@ async function handleResetConfirmImpl(request: Request): Promise<Response> {
   const b = body as Record<string, unknown>;
   if (typeof b?.password !== "string") return fail(400, "bad_request", "A new password is required.");
   // Check the password before spending the token, so a typo does not burn the link.
-  if (b.password.length < 10 || b.password.length > 200) return fail(400, "weak_password", MESSAGE.weak_password);
+  if (authMode() === "client" ? b.kdf !== CLIENT_KDF || !isClientKey(b.password) : b.password.length < 10 || b.password.length > 200) return fail(400, authMode() === "client" ? "bad_request" : "weak_password", authMode() === "client" ? "Reload the page and try again." : MESSAGE.weak_password);
   const userId = await consumeToken(pool, String(b.token ?? ""), "reset");
   if (!userId) return fail(400, "invalid_token", "This link is invalid, expired or already used. Request a new one.");
   await resetPassword(pool, userId, b.password);

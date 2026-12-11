@@ -5,7 +5,7 @@
 // Needs a server with a database and AI_PROVIDER=mock. Clear the sign-up limiter first (see docs/M6-implementation.md).
 //   BROWSER=webkit node --experimental-strip-types e2e27-integration.mjs
 import { createHash } from "node:crypto";
-import { launch, openTab, pdfBytes, recorder, seededPage, src, T0 } from "./m3i-lib.mjs";
+import { launch, openTab, pdfBytes, postCreds, recorder, seededPage, src, T0 } from "./m3i-lib.mjs";
 
 const { check, summary } = recorder("integration");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -166,8 +166,8 @@ try {
 
   // ---- 7. another account ----
   const E = await seededPage(browser, { state: blank });
+  await postCreds(E.page, "/api/auth/signup", `stranger-${Date.now()}@example.com`, "another long password");
   const probe = await E.page.evaluate(async (ids) => {
-    await fetch("/api/auth/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: `stranger-${Date.now()}@example.com`, password: "another long password" }) });
     const j = async (u) => (await fetch(u)).status === 200 ? (await (await fetch(u)).json()) : null;
     return {
       pull: await j("/api/sync/pull?cursor=0"),

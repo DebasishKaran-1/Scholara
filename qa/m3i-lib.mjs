@@ -82,3 +82,22 @@ export async function openTab(page, name) {
   if (await show.count()) await show.click();
   await page.locator(`#tab-${name}`).click();
 }
+
+/**
+ * POSTs credentials to an auth route from inside the page, in whichever mode the server runs: the plain password, or (when the server
+ * says authMode is "client") the same PBKDF2 stretch the app uses (lib/store/client-kdf.ts). Returns the HTTP status.
+ */
+export async function postCreds(page, path, email, password, extra = {}) {
+  return page.evaluate(async ([path, email, password, extra]) => {
+    const me = await (await fetch("/api/auth/me")).json();
+    let body = { email, password, ...extra };
+    if (me.authMode === "client") {
+      const enc = new TextEncoder();
+      const base = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 1000000, salt: enc.encode(`scholara/auth/v1/${email.trim().toLowerCase()}`) }, base, 256);
+      let b = ""; for (const x of new Uint8Array(bits)) b += String.fromCharCode(x);
+      body = { email, password: btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), kdf: "pbkdf2-sha256:1000000", ...extra };
+    }
+    return (await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).status;
+  }, [path, email, password, extra]);
+}

@@ -1,7 +1,8 @@
 import "server-only";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
+import { createR2ObjectStore } from "./r2";
 
 /**
  * Where uploaded files live (roadmap 3.7). An interface so a hosted object store can replace the filesystem later without touching
@@ -14,6 +15,18 @@ export interface ObjectStore {
   delete(key: string): Promise<void>;
   /** Removes everything under a prefix such as `u/<user id>/` (account deletion). */
   deletePrefix(prefix: string): Promise<void>;
+  /** Objects under a prefix, for orphan cleanup. */
+  list(prefix: string): Promise<ObjectInfo[]>;
+  /**
+   * Optional: a time-limited URL the browser can use directly, so file bytes need not pass through the server. Absent for the
+   * filesystem store; the routes then stream the bytes themselves. `headers` must be sent by the client exactly as given.
+   */
+  presign?(req: { method: "GET" | "PUT"; key: string; ttlSeconds: number; headers?: Record<string, string> }): { url: string; headers: Record<string, string>; expiresAt: number };
+}
+export interface ObjectInfo {
+  key: string;
+  size: number;
+  modifiedAt: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -55,6 +68,20 @@ export function createFsObjectStore(root: string): ObjectStore {
     async delete(key) {
       await rm(pathOf(key), { force: true });
     },
+    async list(prefix) {
+      const out: ObjectInfo[] = [];
+      const walk = async (rel: string): Promise<void> => {
+        let names: import("node:fs").Dirent[];
+        try { names = await readdir(pathOf(rel), { withFileTypes: true }); } catch { return; }
+        for (const d of names) {
+          const k = `${rel}/${d.name}`;
+          if (d.isDirectory()) await walk(k);
+          else if (!d.name.endsWith(".tmp")) { const st = await stat(pathOf(k)); out.push({ key: k, size: st.size, modifiedAt: st.mtimeMs }); }
+        }
+      };
+      await walk(prefix.replace(/\/$/, ""));
+      return out;
+    },
     async deletePrefix(prefix) {
       const p = pathOf(prefix.replace(/\/$/, ""));
       if (p === base) throw new Error("refusing to delete the root");
@@ -65,5 +92,13 @@ export function createFsObjectStore(root: string): ObjectStore {
 export const exists = async (root: string, key: string): Promise<boolean> => stat(join(resolve(root), key)).then(() => true, () => false);
 
 let shared: ObjectStore | undefined;
-export const getObjectStore = (): ObjectStore => (shared ??= createFsObjectStore(process.env.SCHOLARA_OBJECT_DIR ?? join(process.cwd(), ".local", "objects")));
+/** R2 when its four variables are set (private bucket, server-side credentials); otherwise a directory on the server's disk. */
+export function getObjectStore(): ObjectStore {
+  if (shared) return shared;
+  const e = process.env;
+  if (e.R2_ACCOUNT_ID && e.R2_BUCKET && e.R2_ACCESS_KEY_ID && e.R2_SECRET_ACCESS_KEY) {
+    shared = createR2ObjectStore({ accountId: e.R2_ACCOUNT_ID, bucket: e.R2_BUCKET, accessKeyId: e.R2_ACCESS_KEY_ID, secretAccessKey: e.R2_SECRET_ACCESS_KEY });
+  } else shared = createFsObjectStore(e.SCHOLARA_OBJECT_DIR ?? join(process.cwd(), ".local", "objects"));
+  return shared;
+}
 export const setObjectStore = (s: ObjectStore | undefined): void => { shared = s; };

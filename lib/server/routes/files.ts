@@ -109,3 +109,68 @@ export async function handleDeleteFile(request: Request, id: string): Promise<Re
   await getObjectStore().delete(pdfKey(s.account.id, id));
   return json(200, { ok: true });
 }
+
+/* ---------- signed (direct-to-storage) flow ---------- */
+
+const SIGNED_TTL_SECONDS = 300;
+
+/** Checks an upload may start: record exists, is live, size and allowance. Returns the record or a Response. */
+async function uploadPreflight(request: Request, id: string) {
+  const denied = checkRequest(request);
+  if (denied) return denied;
+  if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
+  const s = await requireAccount(request);
+  if (s instanceof Response) return s;
+  const slow = await limited(s.account.id, "upload", 60);
+  if (slow) return slow;
+  const { rec, used } = await withUser(getAppPool(), s.account.id, async (db) => ({ rec: await getPdf(db, id), used: await usedBytes(db) }));
+  if (!rec || rec.deletedAt !== undefined) return fail(404, "not_found", "Sync this file's details before uploading it.");
+  if (rec.size > MAX_FILE_BYTES) return fail(413, "too_large", "Files are limited to 50 MB.");
+  if (used - (rec.hasObject ? rec.size : 0) + rec.size > quotaBytes()) return fail(413, "quota", "This upload would exceed your storage allowance.");
+  return { account: s.account, rec };
+}
+
+/** Where to send the bytes. "signed": a one-object, one-method URL valid for five minutes; "direct": PUT them to this server. */
+export async function handleUploadUrl(request: Request, id: string): Promise<Response> {
+  const p = await uploadPreflight(request, id);
+  if (p instanceof Response) return p;
+  const store = getObjectStore();
+  if (!store.presign) return json(200, { mode: "direct" });
+  const key = pdfKey(p.account.id, id);
+  const headers = { "content-type": "application/pdf", "content-length": String(p.rec.size) };
+  const signed = store.presign({ method: "PUT", key, ttlSeconds: SIGNED_TTL_SECONDS, headers });
+  return json(200, { mode: "signed", url: signed.url, headers: signed.headers, expiresAt: signed.expiresAt, size: p.rec.size });
+}
+
+/** Called after a signed upload. Reads the stored object back and accepts it only if size, PDF header and SHA-256 match the record. */
+export async function handleCompleteUpload(request: Request, id: string): Promise<Response> {
+  const p = await uploadPreflight(request, id);
+  if (p instanceof Response) return p;
+  const store = getObjectStore();
+  const key = pdfKey(p.account.id, id);
+  const bytes = await store.get(key);
+  if (!bytes) return fail(404, "not_found", "The upload did not arrive. Try again.");
+  const bad = bytes.byteLength !== p.rec.size ? "size_mismatch" : !isPdf(bytes) ? "not_pdf" : createHash("sha256").update(bytes).digest("hex") !== p.rec.sha256 ? "hash_mismatch" : null;
+  if (bad) {
+    await store.delete(key); // never keep an object that does not match its record
+    return fail(422, bad, bad === "hash_mismatch" ? "The file's contents do not match its record (SHA-256)." : bad === "size_mismatch" ? "The file's size does not match its record." : "That is not a PDF file.");
+  }
+  await withUser(getAppPool(), p.account.id, (db) => markUploaded(db, id, key, Date.now()));
+  return json(200, { ok: true, size: p.rec.size });
+}
+
+export async function handleDownloadUrl(request: Request, id: string): Promise<Response> {
+  const denied = checkRequest(request);
+  if (denied) return denied;
+  if (!isFileId(id)) return fail(400, "bad_request", "Invalid file id.");
+  const s = await requireAccount(request);
+  if (s instanceof Response) return s;
+  const slow = await limited(s.account.id, "download", 240);
+  if (slow) return slow;
+  const rec = await withUser(getAppPool(), s.account.id, (db) => getPdf(db, id));
+  if (!rec || rec.deletedAt !== undefined || !rec.hasObject) return fail(404, "not_found", "That file is not stored in your account.");
+  const store = getObjectStore();
+  if (!store.presign) return json(200, { mode: "direct" });
+  const signed = store.presign({ method: "GET", key: pdfKey(s.account.id, id), ttlSeconds: 120 });
+  return json(200, { mode: "signed", url: signed.url, expiresAt: signed.expiresAt, sha256: rec.sha256, size: rec.size });
+}

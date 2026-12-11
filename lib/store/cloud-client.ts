@@ -51,11 +51,56 @@ export const cloud = {
   pull: (cursor = 0) => call<PullResult>(`/api/sync/pull?cursor=${cursor}`),
 };
 
+/** Retries transient failures (no connection, 5xx) with a short growing delay. Anything else is returned at once. */
+async function withRetry<T>(fn: () => Promise<ApiResult<T>>, tries = 3, delayMs = 500): Promise<ApiResult<T>> {
+  let r = await fn();
+  for (let i = 1; i < tries && !r.ok && (r.status === 0 || r.status >= 500); i++) {
+    await new Promise((res) => setTimeout(res, delayMs * 2 ** (i - 1)));
+    r = await fn();
+  }
+  return r;
+}
+
+/** A request to a signed storage URL: no cookies, only the headers the server said to send (the browser adds Content-Length itself). */
+async function signed<T>(url: string, method: "PUT" | "GET", opts: { body?: ArrayBuffer; headers?: Record<string, string>; as: "json" | "bytes" }): Promise<ApiResult<T>> {
+  try {
+    const headers = Object.fromEntries(Object.entries(opts.headers ?? {}).filter(([k]) => k.toLowerCase() !== "content-length"));
+    const r = await fetch(url, { method, mode: "cors", credentials: "omit", headers, body: opts.body });
+    if (!r.ok) return { ok: false, status: r.status, code: "storage", message: "The file store refused the request." };
+    return { ok: true, value: (opts.as === "bytes" ? await r.arrayBuffer() : null) as T };
+  } catch {
+    return { ok: false, status: 0, code: "network", message: "The file store could not be reached." };
+  }
+}
+
 export const filesApi = {
   list: () => call<{ files: import("./pdf-sync").ServerPdf[]; usedBytes: number; quotaBytes: number }>("/api/files"),
   pushMeta: (lib: Pick<WireLibrary, "pdfFiles">) => call<PushResult>("/api/sync/push", { method: "POST", body: lib }),
-  upload: (id: string, bytes: ArrayBuffer) => raw<unknown>(`/api/files/${encodeURIComponent(id)}`, { method: "PUT", body: bytes, type: "application/pdf", as: "json" }),
-  download: (id: string) => raw<ArrayBuffer>(`/api/files/${encodeURIComponent(id)}`, { method: "GET", as: "bytes" }),
+  /**
+   * Uploads through a signed URL straight to storage when the server offers one, then asks the server to verify it. If the direct
+   * route fails to connect (for example the bucket's CORS rule is missing) the bytes go through the server instead.
+   */
+  async upload(id: string, bytes: ArrayBuffer): Promise<ApiResult<unknown>> {
+    const e = encodeURIComponent(id);
+    const plan = await call<{ mode: "signed" | "direct"; url?: string; headers?: Record<string, string> }>(`/api/files/${e}/upload-url`, { method: "POST", body: {} });
+    if (!plan.ok) return plan;
+    if (plan.value.mode === "signed" && plan.value.url) {
+      const put = await withRetry(() => signed<null>(plan.value.url!, "PUT", { body: bytes, headers: plan.value.headers, as: "json" }));
+      if (put.ok) return withRetry(() => call(`/api/files/${e}/complete`, { method: "POST", body: {} }));
+      if (put.status !== 0) return put; // the store answered and said no: do not hide that behind a second path
+    }
+    return withRetry(() => raw<unknown>(`/api/files/${e}`, { method: "PUT", body: bytes, type: "application/pdf", as: "json" }));
+  },
+  async download(id: string): Promise<ApiResult<ArrayBuffer>> {
+    const e = encodeURIComponent(id);
+    const plan = await call<{ mode: "signed" | "direct"; url?: string }>(`/api/files/${e}/url`);
+    if (!plan.ok) return plan;
+    if (plan.value.mode === "signed" && plan.value.url) {
+      const got = await withRetry(() => signed<ArrayBuffer>(plan.value.url!, "GET", { as: "bytes" }));
+      if (got.ok || got.status !== 0) return got;
+    }
+    return withRetry(() => raw<ArrayBuffer>(`/api/files/${e}`, { method: "GET", as: "bytes" }));
+  },
   remove: (id: string) => call<unknown>(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 

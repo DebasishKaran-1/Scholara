@@ -50,7 +50,7 @@ npx wrangler tail --format json | tee ../tail.jsonl
 ```
 In a browser on the workers.dev address, do this in order: sign up; sign out; **sign in with a deliberately wrong password once** (it must say the email or password is wrong); sign in correctly; create a project and a document and type a little; turn on sync (Settings → Account) and wait until it says Synced; open the AI panel and ask one question (a real Groq answer); import one PDF; refresh the page. Stop `tail` with Ctrl-C, then from the project root:
 ```
-node scripts/summarize-tail.mjs .local/tail.jsonl
+python3 scripts/summarize-tail.py .local/tail.jsonl
 ```
 
 **Confirm the plan.** In the Cloudflare dashboard open Workers & Pages → Plans (or Billing) and check it says **Workers Free** with no payment method on file and no paid subscription. Send me a screenshot or the words shown. `npx wrangler whoami` shows the account only, not the plan.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendTranscript, blocksShortcut, isMacPlatform, isRecordingTooShort, matchesVoiceShortcut, MIME_CANDIDATES, permissionMessage, pickMimeTypeFrom } from "../components/research/voice-input-helpers";
+import { appendTranscript, blocksShortcut, blocksUnlessFocused, isMacPlatform, isRecordingTooShort, matchesVoiceShortcut, MIME_CANDIDATES, permissionMessage, pickMimeTypeFrom } from "../components/research/voice-input-helpers";
 
 describe("appendTranscript", () => {
   it("uses the transcript alone when the draft is empty", () => {
@@ -84,6 +84,28 @@ describe("blocksShortcut", () => {
   it("does not block ordinary elements such as buttons or the document body", () => {
     expect(blocksShortcut({ tagName: "BUTTON" }, input)).toBe(false);
     expect(blocksShortcut({ tagName: "BODY" }, input)).toBe(false);
+  });
+});
+
+describe("blocksUnlessFocused", () => {
+  const ownInput = { tagName: "DIV", isContentEditable: true };
+
+  it("does not block when the given element is itself focused", () => {
+    expect(blocksUnlessFocused(ownInput, ownInput)).toBe(false);
+  });
+
+  it("blocks when anything else is focused, including a plain button", () => {
+    expect(blocksUnlessFocused({ tagName: "TEXTAREA" }, ownInput)).toBe(true);
+    expect(blocksUnlessFocused({ tagName: "BUTTON" }, ownInput)).toBe(true);
+  });
+
+  it("blocks when nothing is focused, unlike the loose blocksShortcut", () => {
+    expect(blocksUnlessFocused(null, ownInput)).toBe(true);
+  });
+
+  it("blocks when the owner itself has no element yet (not mounted)", () => {
+    expect(blocksUnlessFocused(ownInput, null)).toBe(true);
+    expect(blocksUnlessFocused(null, null)).toBe(true);
   });
 });
 

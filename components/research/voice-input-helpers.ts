@@ -42,6 +42,16 @@ export function blocksShortcut(target: { tagName?: string; isContentEditable?: b
   return isTextField && (target as unknown) !== ownInput;
 }
 
+/**
+ * Strict variant of `blocksShortcut`, for a voice-input instance that shares the page with another one (the
+ * document editor's, alongside the AI Chat composer's): fires only when `ownInput` is itself the focused element,
+ * rather than whenever some *other* text field isn't focused. This keeps two independent instances from both
+ * reacting to the same keypress when neither owns focus (e.g. a toolbar button was just clicked).
+ */
+export function blocksUnlessFocused(target: unknown, ownInput: unknown): boolean {
+  return ownInput == null || target !== ownInput;
+}
+
 /** A user-facing message for a getUserMedia() rejection, without exposing any implementation detail. */
 export function permissionMessage(e: unknown): string {
   const name = e instanceof DOMException ? e.name : "";

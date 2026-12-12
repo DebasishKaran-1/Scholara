@@ -1,12 +1,16 @@
 "use client";
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
-import { Bold, Italic, Link2, List, ListOrdered, Quote, Redo2, Underline, Undo2, BookMarked, ChevronDown } from "lucide-react";
+import { Bold, Italic, Link2, List, ListOrdered, Loader2, Mic, Quote, Redo2, Square, Underline, Undo2, BookMarked, ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CitationPicker from "@/components/editor/CitationPicker";
 import { insertCitation } from "@/components/editor/insert-citation";
+import { insertTranscript } from "@/components/editor/insert-transcript";
+import { useVoiceInput } from "@/components/research/useVoiceInput";
 import IconButton from "@/components/ui/IconButton";
 import type { Source } from "@/lib/types";
+
+const timer = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 const HEADINGS = [
   { value: "p", label: "Paragraph" },
@@ -38,6 +42,22 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
   const [url, setUrl] = useState("");
   const close = () => setMenu(null);
   const ref = useOutsideClose(menu !== null, close);
+
+  // Voice dictation (B-5): a second, independent useVoiceInput instance alongside the AI Chat composer's.
+  // requireOwnFocus keeps the two from both reacting to one keypress when neither the editor nor the chat
+  // input is focused (see blocksUnlessFocused).
+  const editorDomRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    editorDomRef.current = editor?.view.dom ?? null;
+  }, [editor]);
+  const voice = useVoiceInput({
+    onTranscript: (text) => {
+      if (editor) insertTranscript(editor, text);
+    },
+    inputRef: editorDomRef,
+    disabled: !editor,
+    requireOwnFocus: true,
+  });
 
   const s = useEditorState({
     editor,
@@ -157,6 +177,55 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
           onClose={() => { setCiteAnchor(null); editor.commands.focus(); }}
           onInsert={(ids, mode) => { setCiteAnchor(null); insertCitation(editor, ids, mode); }}
         />
+      )}
+      {voice.supported && (
+        <>
+          {divider}
+          {voice.state === "recording" ? (
+            <div className="flex h-8 items-center gap-1.5 rounded-md bg-elevated px-2">
+              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-400" aria-hidden />
+              <span className="text-[11px] tabular-nums text-fg">{timer(voice.seconds)}</span>
+              <span className="flex h-3 items-end gap-0.5" aria-hidden>
+                {[0.5, 1, 0.75, 1, 0.6].map((f, i) => (
+                  <span key={i} className="w-0.5 rounded-full bg-accent" style={{ height: `${4 + voice.level * 10 * f}px` }} />
+                ))}
+              </span>
+              <button type="button" title="Cancel" onClick={voice.cancel} className="rounded p-1 text-muted hover:bg-surface hover:text-fg">
+                <X size={14} />
+              </button>
+              <button type="button" title="Stop and transcribe" onClick={voice.toggle} className="rounded p-1 text-muted hover:bg-surface hover:text-fg">
+                <Square size={14} />
+              </button>
+            </div>
+          ) : voice.state === "processing" ? (
+            <div className="flex h-8 w-8 items-center justify-center text-muted" title="Transcribing…">
+              <Loader2 size={16} className="animate-spin" />
+            </div>
+          ) : (
+            <div className="relative">
+              <IconButton
+                label="Voice dictation"
+                hint="Voice dictation — sends audio to Groq to transcribe (⌘/Ctrl+Shift+V)"
+                onClick={() => {
+                  editor.chain().focus().run();
+                  voice.toggle();
+                }}
+              >
+                <Mic size={16} />
+              </IconButton>
+              {voice.error && (
+                <div role="status" className="absolute left-0 top-9 z-30 w-64 rounded-md border border-line bg-elevated p-2 text-[11px] leading-relaxed text-amber-200 shadow-lg">
+                  <div className="flex items-start justify-between gap-2">
+                    <span>{voice.error}</span>
+                    <button type="button" onClick={voice.dismissError} className="shrink-0 text-muted hover:text-fg" aria-label="Dismiss">
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

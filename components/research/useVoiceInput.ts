@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeAudio } from "@/lib/ai/client/transcribe-client";
-import { blocksShortcut, isMacPlatform, isRecordingTooShort, matchesVoiceShortcut, MIME_CANDIDATES, permissionMessage, pickMimeTypeFrom } from "@/components/research/voice-input-helpers";
+import { blocksShortcut, blocksUnlessFocused, isMacPlatform, isRecordingTooShort, matchesVoiceShortcut, MIME_CANDIDATES, permissionMessage, pickMimeTypeFrom } from "@/components/research/voice-input-helpers";
 
 /**
  * Voice-to-text for the AI Chat composer (MediaRecorder → POST /api/ai/transcribe → Groq Whisper).
@@ -24,6 +24,13 @@ export interface UseVoiceInputOptions {
   disabled?: boolean;
   /** Recording auto-stops (and transcribes what was captured) at this length. Default 120s, Scholara's own cap. */
   maxDurationSeconds?: number;
+  /**
+   * When another `useVoiceInput` instance exists elsewhere on the same page (the document editor's, alongside the
+   * AI Chat composer's), set this so the shortcut only fires while `inputRef`'s element is itself focused, instead
+   * of firing whenever some other field merely isn't. Without it, both instances would react to the same keypress
+   * when neither has focus.
+   */
+  requireOwnFocus?: boolean;
 }
 
 export interface UseVoiceInputResult {
@@ -48,7 +55,7 @@ function pickMimeType(): string | null {
 }
 
 export function useVoiceInput(opts: UseVoiceInputOptions): UseVoiceInputResult {
-  const { onTranscript, inputRef, disabled, maxDurationSeconds } = opts;
+  const { onTranscript, inputRef, disabled, maxDurationSeconds, requireOwnFocus } = opts;
   const maxSeconds = maxDurationSeconds ?? 120;
 
   const [state, setState] = useState<VoiceState>("idle");
@@ -267,13 +274,14 @@ export function useVoiceInput(opts: UseVoiceInputOptions): UseVoiceInputResult {
       if (disabledRef.current) return;
       if (!matchesVoiceShortcut(e, isMac)) return;
       const target = e.target as HTMLElement | null;
-      if (blocksShortcut(target, inputRef?.current)) return;
+      const blocked = requireOwnFocus ? blocksUnlessFocused(target, inputRef?.current) : blocksShortcut(target, inputRef?.current);
+      if (blocked) return;
       e.preventDefault();
       toggleRef.current();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- inputRef is a stable ref object; its .current is read fresh on each keydown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inputRef is a stable ref object (read fresh on each keydown); requireOwnFocus is static for a given caller.
   }, []);
 
   return { state, seconds, level, error, supported, toggle, cancel, dismissError };

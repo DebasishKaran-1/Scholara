@@ -1,0 +1,16 @@
+# Never let secrets or local data into an image (images are pushed to a registry)
+.env*
+!.env.example
+.dev.vars*
+.git
+.local
+.wrangler
+.open-next
+node_modules
+.next
+qa
+test-results
+logs
+*.log
+docs/M4-D-plan.md
+docs/SCHOLARA-COMPLETION-ROADMAP.md

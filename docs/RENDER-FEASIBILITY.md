@@ -51,18 +51,16 @@ None in application source. Cloudflare exists only in `scripts/workers-preview.s
 $0/month. Sign-up requirement is **not stated in the docs**: if Render asks for a payment method at any point, stop. Do not add one:
 without it, overage means suspension, never a charge.
 
-## The deployment problem to decide
-Render deploys from a Git host or from a registry image. We have a rule not to push to GitHub, so the plan is a **prebuilt image**
-("Deploy an existing image from a registry", supported for web services; free instance type for images is only confirmed by
-third-party guides, to be checked in the dashboard). Docker Hub's free plan allows one private repository.
-The image contains source and build output but no secrets (`.dockerignore` excludes env files; verified: 0 env files in the image).
-All secrets are set as environment variables in the Render dashboard.
+## Deployment route: native Node runtime from a private GitHub repository
+No Docker. Render's native runtime builds from a Git host, so the repository is pushed to a private GitHub repo (secrets are not in
+Git: `.env*`, `.local/`, `.dev.vars*` are ignored and the full history was scanned).
 
-## Steps (nothing run yet)
-1. Create a Render account (no card; stop if asked) and a free Docker Hub account with one **private** repository `scholara`.
-2. Build and push: `docker build --platform linux/amd64 -f Dockerfile.render -t <user>/scholara:test1 .` then `docker push <user>/scholara:test1`
-   (needs `docker login`, run by you).
-3. Render: New > Web Service > Existing image; image URL, registry credentials (a read-only Docker Hub token), **Free** instance type.
-4. Environment variables: `SCHOLARA_DATABASE_URL_APP`, `SCHOLARA_DATABASE_URL_AUTH`, `GROQ_API_KEY`, `SCHOLARA_OBJECT_STORE=none`.
-   Enter them in the dashboard yourself; they come from `.env.neon-app` and `.env.local`.
-5. Run `qa/workers-live.mjs`, `qa/live-groq.mjs` and suites e23/e24 with `BASE=<service URL>`; measure sign-in latency and a streamed answer.
+- Runtime: Node (native). `.node-version` pins 22.22.0 (everything was tested on Node 22).
+- Build command: `npm ci --include=dev && npm run build` (devDependencies such as TypeScript and Tailwind are needed to build;
+  `npm ci` also runs `postinstall`, which generates `public/pdfjs`).
+- Start command: `npx next start -H 0.0.0.0 -p $PORT` (the `start` script binds to 127.0.0.1, which Render cannot reach).
+- Instance type: Free. Environment variables (set in the Render dashboard, never in Git): `SCHOLARA_DATABASE_URL_APP`,
+  `SCHOLARA_DATABASE_URL_AUTH`, `GROQ_API_KEY`, `SCHOLARA_OBJECT_STORE=none`. Auth stays in the default server mode (scrypt).
+- Verify with `qa/workers-live.mjs`-style checks, `qa/live-groq.mjs` and suites e23/e24/e27 using `BASE=<service URL>`.
+
+The container measurements above (0.1 CPU / 512 MB) came from a throwaway local image of the same app; no Dockerfile is kept.

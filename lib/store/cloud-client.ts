@@ -8,7 +8,7 @@ export interface CloudAccount {
   displayName: string;
   emailVerified?: boolean;
 }
-export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean; authMode?: "server" | "client" };
+export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean; authMode?: "server" | "client"; google?: boolean };
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
 
 async function raw<T>(path: string, init: { method: string; body?: BodyInit; type?: string; as: "json" | "bytes" }): Promise<ApiResult<T>> {

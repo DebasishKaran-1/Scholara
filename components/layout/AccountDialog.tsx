@@ -23,7 +23,21 @@ interface Props {
   sync: SyncController;
   /** From an emailed link (#verify=… or #reset=…). */
   action?: { kind: "verify" | "reset"; token: string; email?: string } | null;
+  /** From the Google sign-in redirect (#google=ok or #google=error&reason=…). */
+  googleResult?: { ok: boolean; reason?: string } | null;
+  /** Called after this dialog's own account state changes (sign in/up/out, delete), so a shared view elsewhere (the sidebar) can catch up. */
+  onAccountChange?: () => void;
 }
+
+const GOOGLE_ERROR: Record<string, string> = {
+  denied: "Sign-in was cancelled.",
+  state_mismatch: "That sign-in link expired. Try again.",
+  exchange_failed: "Google sign-in did not complete. Try again.",
+  userinfo_failed: "Google sign-in did not complete. Try again.",
+  email_not_verified: "That Google account's email address is not verified, so it can't be used to sign in.",
+  rate_limited: "Too many attempts. Try again in a few minutes.",
+  not_configured: "Google sign-in is not set up on this server.",
+};
 
 const download = (name: string, text: string, type = "application/json") => {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -35,7 +49,7 @@ const download = (name: string, text: string, type = "application/json") => {
 };
 const fmt = (n: { projects?: number; documents?: number; sources?: number; evidence?: number }) => `${n.projects ?? 0} projects, ${n.documents ?? 0} documents, ${n.sources ?? 0} sources, ${n.evidence ?? 0} evidence records`;
 
-export default function AccountDialog({ onClose, getLibrary, prepareRestore, sync, action }: Props) {
+export default function AccountDialog({ onClose, getLibrary, prepareRestore, sync, action, googleResult, onAccountChange }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">(action?.kind === "reset" ? "signin" : "signin");
   const [newPassword, setNewPassword] = useState("");
@@ -56,7 +70,8 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
   const refresh = useCallback(async () => {
     const r = await cloud.me();
     setMe(r.ok ? r.value : { backend: false, account: null });
-  }, []);
+    onAccountChange?.();
+  }, [onAccountChange]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
@@ -65,6 +80,16 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [refresh, onClose]);
+
+  useEffect(() => {
+    if (!googleResult) return;
+    if (googleResult.ok) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time result from the redirect, applied once on mount.
+      setStatus("Signed in with Google.");
+    } else {
+      setError(GOOGLE_ERROR[googleResult.reason ?? ""] ?? "Google sign-in did not complete. Try again.");
+    }
+  }, [googleResult]);
 
   useEffect(() => {
     if (action?.kind !== "verify" || actionRan.current) return;
@@ -227,6 +252,24 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
         {me?.backend && !account && !(action?.kind === "reset" && !resetDone) && (
           <form onSubmit={submit} className="mt-3 space-y-2" aria-label={mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Reset password"}>
             <h3 className="text-xs font-medium text-fg">{mode === "signin" ? "Sign in" : mode === "signup" ? "Create an account" : "Reset your password"}</h3>
+            {me.google && (
+              <>
+                <a
+                  href="/api/auth/google"
+                  data-google-signin
+                  className="flex h-8 w-full items-center justify-center gap-2 rounded-md border border-line text-[12px] font-medium text-fg hover:border-accent/50"
+                >
+                  <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13 17.7 9.5 24 9.5z" />
+                    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.6H24v9.1h12.6c-.5 3-2.2 5.4-4.7 7.1l7.3 5.6c4.3-3.9 6.8-9.7 6.8-17.2z" />
+                    <path fill="#FBBC05" d="M10.5 19.3a14.2 14.2 0 0 0 0 9.1l-7.9 6.1a24 24 0 0 1 0-21.3z" />
+                    <path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.6l-7.3-5.6c-2.1 1.4-4.8 2.2-8.2 2.2-6.3 0-11.6-3.5-13.5-9.3l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+                  </svg>
+                  Continue with Google
+                </a>
+                <div className="flex items-center gap-2 text-[11px] text-muted" aria-hidden><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+              </>
+            )}
             <label className="block text-[11px] text-muted">Email
               <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} data-account-email className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
             </label>

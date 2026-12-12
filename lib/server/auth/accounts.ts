@@ -104,6 +104,47 @@ export async function removeAccount(pool: Pool, userId: string): Promise<void> {
   await pool.query("delete from users where id = $1", [userId]);
 }
 
+/**
+ * Finds the account for this Google subject, links Google to an existing account with the same (Google-verified)
+ * email, or creates a new, password-less account — then signs it in. Always succeeds: Google already proved the
+ * email belongs to whoever is signing in, and there is no password to get wrong.
+ */
+export async function signInWithGoogle(pool: Pool, sub: string, emailRaw: string, displayName: string): Promise<{ account: Account; token: string; expiresAt: number }> {
+  const email = normEmail(emailRaw);
+  const bySub = (await pool.query<{ id: string; email: string; display_name: string }>("select id, email, display_name from users where google_sub = $1", [sub])).rows[0];
+  let userId: string;
+  let resultEmail: string;
+  let resultName: string;
+  if (bySub) {
+    userId = bySub.id;
+    resultEmail = bySub.email;
+    resultName = bySub.display_name;
+  } else {
+    const byEmail = (await pool.query<{ id: string; display_name: string }>("select id, display_name from users where lower(email) = $1", [email])).rows[0];
+    if (byEmail) {
+      await pool.query("update users set google_sub = $2, email_verified_at = coalesce(email_verified_at, $3) where id = $1", [byEmail.id, sub, Date.now()]);
+      userId = byEmail.id;
+      resultEmail = email;
+      resultName = byEmail.display_name;
+      await audit(pool, userId, "google_linked");
+    } else {
+      const name = displayName.slice(0, 100);
+      const rows = (await pool.query<{ id: string }>(
+        "insert into users (email, password_hash, display_name, google_sub, email_verified_at, created_at) values ($1, null, $2, $3, $4, $5) returning id",
+        [email, name, sub, Date.now(), Date.now()],
+      )).rows;
+      userId = rows[0].id;
+      resultEmail = email;
+      resultName = name;
+      await audit(pool, userId, "google_signup");
+    }
+  }
+  await pool.query("update users set failed_logins = 0, locked_until = null where id = $1", [userId]);
+  await audit(pool, userId, "google_login");
+  const s = await newSession(pool, userId);
+  return { account: { id: userId, email: resultEmail, displayName: resultName, emailVerified: true }, ...s };
+}
+
 export async function userByEmail(pool: Pool, emailRaw: string): Promise<{ id: string; email: string } | null> {
   const r = (await pool.query<{ id: string; email: string }>("select id, email from users where lower(email) = $1", [normEmail(emailRaw)])).rows[0];
   return r ?? null;

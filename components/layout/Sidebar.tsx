@@ -5,6 +5,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ContextMenu from "@/components/ui/ContextMenu";
 import { DEFAULT_TITLE, MAX_TITLE_LENGTH } from "@/lib/documents";
 import type { NavItemId, Project, ProjectDocument } from "@/lib/types";
+import type { CloudAccount } from "@/lib/store/cloud-client";
 
 interface Props {
   projects: Project[];
@@ -23,6 +24,8 @@ interface Props {
   onRenameDocument: (docId: string, title: string) => void;
   onDeleteDocument: (docId: string) => void;
   onOpenAccount: () => void;
+  /** The signed-in account, or null when working locally without one. */
+  account: CloudAccount | null;
 }
 
 /** Inline text field used for both naming a new document and renaming an existing one. */
@@ -57,6 +60,14 @@ function InlineTitleInput({ initial, placeholder, onCommit, onCancel }: { initia
   );
 }
 
+/** Two letters from a display name, one from an email, or the local "DK" placeholder when nobody is signed in. */
+function profileInitials(account: CloudAccount | null): string {
+  if (!account) return "DK";
+  const name = account.displayName.trim();
+  if (name) return name.split(/\s+/).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  return account.email[0]!.toUpperCase();
+}
+
 const NAV = [
   { id: "home", label: "Home", icon: Home },
   { id: "writing", label: "Writing", icon: PenLine },
@@ -67,7 +78,7 @@ const NAV = [
 
 export default function Sidebar({
   projects, activeDocId, creatingIn, activeNav, onNavigate, onSelectDoc, onNewProject, onOpenProject,
-  onStartCreate, onCancelCreate, onCreateDocument, onRenameDocument, onDeleteDocument, onOpenAccount,
+  onStartCreate, onCancelCreate, onCreateDocument, onRenameDocument, onDeleteDocument, onOpenAccount, account,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -215,11 +226,13 @@ export default function Sidebar({
             <button type="button" data-open-account onClick={() => { setSettingsOpen(false); onOpenAccount(); }} className="mt-2 w-full rounded-md border border-line px-2 py-1.5 text-left font-medium text-fg hover:border-accent/50">Account and backup…</button>
           </div>
         )}
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-elevated text-xs font-medium">DK</span>
-        <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[13px] font-medium">Researcher</p>
-          <p className="truncate text-[11px] text-muted">Free plan</p>
-        </div>
+        <button type="button" onClick={onOpenAccount} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:bg-elevated/60" title="Account and backup…">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-medium">{profileInitials(account)}</span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-[13px] font-medium">{account ? account.displayName || account.email : "Researcher"}</p>
+            <p className="truncate text-[11px] text-muted">{account ? (account.displayName ? account.email : "Signed in") : "Free plan"}</p>
+          </div>
+        </button>
         <button type="button" aria-label="Settings" title="Settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((o) => !o)} className="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-elevated hover:text-fg">
           <Settings size={16} />
         </button>

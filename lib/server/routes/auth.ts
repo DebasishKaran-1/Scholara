@@ -2,6 +2,7 @@ import "server-only";
 import { markEmailVerified, removeAccount, resetPassword, signIn, signOut, signOutEverywhere, signUp, userByEmail, SESSION_COOKIE, type AuthError } from "../auth/accounts";
 import { authMode, CLIENT_KDF, isClientKey } from "../auth/password";
 import { consumeToken, issueToken } from "../auth/tokens";
+import { googleConfigured } from "../auth/google-oauth";
 import { appUrl, mailConfigured } from "../mail/mailer";
 import { sendMail } from "../mail/send";
 import { passwordChangedEmail, resetEmail, verifyEmail } from "../mail/templates";
@@ -86,8 +87,8 @@ async function handleMeImpl(request: Request): Promise<Response> {
   if (denied) return denied;
   if (!databaseConfigured()) return json(200, { backend: false, account: null });
   const s = await requireAccount(request);
-  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null, mail: mailConfigured(), authMode: authMode() }) : s;
-  return json(200, { backend: true, account: s.account, mail: mailConfigured(), authMode: authMode() });
+  if (s instanceof Response) return s.status === 401 ? json(200, { backend: true, account: null, mail: mailConfigured(), authMode: authMode(), google: googleConfigured() }) : s;
+  return json(200, { backend: true, account: s.account, mail: mailConfigured(), authMode: authMode(), google: googleConfigured() });
 }
 
 /** Permanently deletes the account and every row it owns. Requires the password again. */

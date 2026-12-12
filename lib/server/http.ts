@@ -50,7 +50,7 @@ export const cookieValue = (request: Request, name: string): string | undefined 
   return undefined;
 };
 
-const isHttps = (request: Request) => request.headers.get("x-forwarded-proto") === "https" || new URL(request.url).protocol === "https:";
+export const isHttps = (request: Request) => request.headers.get("x-forwarded-proto") === "https" || new URL(request.url).protocol === "https:";
 
 export const sessionCookie = (request: Request, token: string, expiresAt: number): string =>
   `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(Math.min(SESSION_TTL_MS, expiresAt - Date.now()) / 1000)}${isHttps(request) ? "; Secure" : ""}`;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sessionAccount, signIn, signOut, signOutEverywhere, signUp } from "../../lib/server/auth/accounts";
+import { sessionAccount, signIn, signInWithGoogle, signOut, signOutEverywhere, signUp } from "../../lib/server/auth/accounts";
 import { hashPassword, verifyPassword } from "../../lib/server/auth/password";
 import { createTestDb, dbEnabled, type TestDb } from "./harness";
 
@@ -78,5 +78,49 @@ describe.skipIf(!dbEnabled)("accounts and sessions", () => {
   it("records security events without any content", async () => {
     const e = await db.ownerPool.query("select event from audit_events");
     expect(e.rows.map((r) => r.event)).toEqual(expect.arrayContaining(["signup", "login", "login_failed", "locked", "logout_all"]));
+  });
+});
+
+describe.skipIf(!dbEnabled)("Google sign-in", () => {
+  let db: TestDb;
+  beforeAll(async () => { db = await createTestDb(); });
+  afterAll(async () => db?.drop());
+  const pool = () => db.authPool;
+
+  it("creates a password-less account on first sign-in, then signs the same person back in by their Google subject", async () => {
+    const r1 = await signInWithGoogle(pool(), "g-sub-1", "Grace@Example.com", "Grace Hopper");
+    expect(r1.account.email).toBe("grace@example.com");
+    expect(r1.account.displayName).toBe("Grace Hopper");
+    expect(r1.account.emailVerified).toBe(true);
+    const row = await db.ownerPool.query("select password_hash, google_sub from users where id = $1", [r1.account.id]);
+    expect(row.rows[0].password_hash).toBeNull();
+    expect(row.rows[0].google_sub).toBe("g-sub-1");
+
+    const r2 = await signInWithGoogle(pool(), "g-sub-1", "grace@example.com", "Grace Hopper");
+    expect(r2.account.id).toBe(r1.account.id);
+    expect(r2.token).not.toBe(r1.token); // a fresh session each time, not the same one reused
+  });
+
+  it("links Google to an existing password account with the same email, instead of making a second account", async () => {
+    const up = await signUp(pool(), "linked@example.com", "a long enough password", "Original Name");
+    if (!up.ok) throw new Error("signup");
+    const g = await signInWithGoogle(pool(), "g-sub-2", "linked@example.com", "Google Name");
+    expect(g.account.id).toBe(up.account.id);
+    expect(g.account.displayName).toBe("Original Name"); // linking keeps the existing name, not Google's
+    const row = await db.ownerPool.query("select google_sub, password_hash from users where id = $1", [up.account.id]);
+    expect(row.rows[0].google_sub).toBe("g-sub-2");
+    expect(row.rows[0].password_hash).not.toBeNull(); // the password still works after linking
+    expect((await signIn(pool(), "linked@example.com", "a long enough password")).ok).toBe(true);
+  });
+
+  it("never locks out or fails: it always finds, links or creates an account and signs it in", async () => {
+    const r = await signInWithGoogle(pool(), "g-sub-3", "fresh@example.com", "");
+    expect(r.account.displayName).toBe(""); // Google gave no name; the account just has none
+    expect((await sessionAccount(pool(), r.token))?.email).toBe("fresh@example.com");
+  });
+
+  it("records its own security events without any content", async () => {
+    const e = await db.ownerPool.query("select event from audit_events where event like 'google_%'");
+    expect(e.rows.map((r) => r.event)).toEqual(expect.arrayContaining(["google_signup", "google_linked", "google_login"]));
   });
 });

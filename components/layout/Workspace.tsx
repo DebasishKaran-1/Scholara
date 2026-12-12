@@ -7,6 +7,7 @@ import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
 import EditorToolbar from "@/components/editor/EditorToolbar";
 import AccountDialog from "@/components/layout/AccountDialog";
+import { useAccount } from "@/components/layout/useAccount";
 import { useSync } from "@/components/layout/useSync";
 import type { LocalLibrary } from "@/lib/store/cloud";
 import { AiAssisted, aiPassages, clearAiAssisted, insertAiContent } from "@/components/editor/ai-assisted";
@@ -79,6 +80,8 @@ export default function Workspace() {
   const pdfLib = usePdfLibrary(() => pdfChanged.current());
   const [accountOpen, setAccountOpen] = useState(false);
   const [emailAction, setEmailAction] = useState<{ kind: "verify" | "reset"; token: string; email?: string } | null>(null);
+  const [googleResult, setGoogleResult] = useState<{ ok: boolean; reason?: string } | null>(null);
+  const account = useAccount();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [importDialog, setImportDialog] = useState<{ sourceId?: string } | null>(null);
   const [reader, setReader] = useState<{ fileId: string; page: number; excerpt?: string; query?: string; match?: { page: number; index: number } } | null>(null);
@@ -235,18 +238,25 @@ export default function Workspace() {
     saveTimer.current = setTimeout(() => { persist(); setSaveStatus("saved"); }, 400);
   }, [persist]);
   // Links in emails carry their token in the URL fragment (#verify=… or #reset=…). Read it, remove it from the address bar, open the dialog.
+  // The Google sign-in redirect lands the same way (#google=ok or #google=error&reason=…), with no token to carry.
   // Runs on load and whenever the fragment changes (a link opened in a tab where Scholara is already loaded).
   useEffect(() => {
     const read = () => {
-      const m = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})(?:&email=([^&]{3,320}))?$/.exec(window.location.hash);
-      if (!m) return;
+      const email = /^#(verify|reset)=([A-Za-z0-9_-]{20,100})(?:&email=([^&]{3,320}))?$/.exec(window.location.hash);
+      const google = /^#google=(ok|error)(?:&reason=([a-z_]{1,40}))?$/.exec(window.location.hash);
+      if (!email && !google) return;
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
-      setEmailAction({ kind: m[1] as "verify" | "reset", token: m[2], email: m[3] ? (() => { try { return decodeURIComponent(m[3]); } catch { return undefined; } })() : undefined });
+      if (email) setEmailAction({ kind: email[1] as "verify" | "reset", token: email[2], email: email[3] ? (() => { try { return decodeURIComponent(email[3]); } catch { return undefined; } })() : undefined });
+      else {
+        setGoogleResult({ ok: google![1] === "ok", reason: google![2] });
+        void account.refresh();
+      }
       setAccountOpen(true);
     };
     const t = window.setTimeout(read, 0);
     window.addEventListener("hashchange", read);
     return () => { window.clearTimeout(t); window.removeEventListener("hashchange", read); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- account.refresh is stable (useCallback with no deps); re-running this on every render would re-match a fragment that was already cleared.
   }, []);
   const sync = useSync({ getLibrary: currentLibrary, applyLibrary: applyRemote, pdf: pdfLib.syncLocal });
   useEffect(() => { notifySync.current = sync.notifyChange; pdfChanged.current = sync.notifyChange; }, [sync.notifyChange]);
@@ -872,6 +882,7 @@ export default function Workspace() {
           onRenameDocument={renameDoc}
           onDeleteDocument={deleteDoc}
           onOpenAccount={() => setAccountOpen(true)}
+          account={account.me?.backend ? account.me.account : null}
         />
       </aside>
 
@@ -1024,7 +1035,17 @@ export default function Workspace() {
         />
       )}
 
-      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} getLibrary={currentLibrary} prepareRestore={prepareRestore} sync={sync} action={emailAction} />}
+      {accountOpen && (
+        <AccountDialog
+          onClose={() => { setAccountOpen(false); setGoogleResult(null); }}
+          getLibrary={currentLibrary}
+          prepareRestore={prepareRestore}
+          sync={sync}
+          action={emailAction}
+          googleResult={googleResult}
+          onAccountChange={account.refresh}
+        />
+      )}
       {importDialog && (
         <PdfImportDialog
           sources={liveSources}

@@ -73,10 +73,10 @@ try {
     await dlg.locator("[data-backup-report]").waitFor();
     check("backup reports success and the counts match", /Backup finished/.test(await dlg.locator("[data-backup-report]").textContent()) && /same number/.test(await dlg.locator("[data-verify]").textContent()));
     await dlg.locator("[data-backup-up]").click();
-    await page.waitForTimeout(800);
+    await dlg.locator("[data-backup-report]").filter({ hasText: /Added: 0 projects, 0 documents/ }).waitFor({ timeout: 20000 }).catch(() => {});
     check("repeating the backup adds nothing", /Added: 0 projects, 0 documents/.test(await dlg.locator("[data-backup-report]").textContent()));
     await dlg.locator("[data-undo-backup]").click();
-    await page.waitForTimeout(500);
+    await dlg.locator("[data-backup-report]").filter({ hasText: /was undone/ }).waitFor({ timeout: 20000 }).catch(() => {});
     check("undo removes the backup", /was undone/.test(await dlg.locator("[data-backup-report]").textContent()));
     await dlg.locator("[data-backup-up]").click();
     await dlg.locator("[data-backup-report]").waitFor();

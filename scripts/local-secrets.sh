@@ -66,6 +66,13 @@ case "${1:-}" in
     fi
     unset KEY SECRET_VALUE
     ;;
+  set-render)
+    read -rs -p "Render API key (hidden): " RK; echo
+    case "$RK" in rnd_*) ;; *) echo "Not saved: Render API keys start with rnd_" >&2; exit 1 ;; esac
+    SECRET_VALUE="$RK" put .env.render RENDER_API_KEY
+    unset RK SECRET_VALUE
+    echo "Saved RENDER_API_KEY to .env.render (not shown)."
+    ;;
   check)
     st() { [ -n "$(getval "$1" "$2")" ] && echo SET || echo MISSING; }
     echo "NEON_OWNER_URL   ($OWNER_FILE): $(st $OWNER_FILE NEON_OWNER_URL)"
@@ -80,6 +87,7 @@ case "${1:-}" in
     if [ -n "$g" ]; then
       case "$g" in gsk_*) echo "  groq key prefix:        gsk_ (good)" ;; *) echo "  groq key prefix:        unexpected (Groq keys start with gsk_)" ;; esac
     fi
+    echo "RENDER_API_KEY    (.env.render): $(st .env.render RENDER_API_KEY)"
     unset o g
     for f in "$OWNER_FILE" "$GROQ_FILE"; do
       [ -f "$f" ] || continue
@@ -88,5 +96,5 @@ case "${1:-}" in
       echo "  $f: mode $(stat -f %Lp "$f")"
     done
     ;;
-  *) echo "usage: $0 set|check" >&2; exit 2 ;;
+  *) echo "usage: $0 set|set-render|check" >&2; exit 2 ;;
 esac

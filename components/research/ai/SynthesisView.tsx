@@ -5,6 +5,7 @@ import Collapsible from "@/components/ui/Collapsible";
 import type { StoredMessage, StoredSection } from "@/lib/ai/conversation";
 import { EXPORT_FILE_NAME, synthesisPlainText } from "@/lib/ai/synthesis/export";
 import { COVERAGE_TEXT, COVERAGE_TITLE, DIFFERENCES_NOTE, NOT_SENT_REASON_TEXT, sectionCountsLine, type SourceCoverage as Coverage, sourceCoverage, STRUCTURE_NOTE_TEXT, type StructureNote, structureNotes, synthesisBanner, synthesisCounts } from "@/lib/ai/synthesis/structure";
+import { TAG_CLASS } from "@/lib/ai/grounding/display";
 import type { ChatLibrary, ChatNav } from "./citation-view";
 
 /**
@@ -18,14 +19,14 @@ export type SynthesisMessage = Pick<StoredMessage, "text" | "citations" | "state
 export function SectionHeader({ section, index, notes }: { section: StoredSection; index: number; notes: readonly StructureNote[] }) {
   const mine = notes.filter((n) => n.section === index && n.statement === undefined);
   return (
-    <div className="mb-1 mt-3 first:mt-0" data-section={section.id}>
-      <h4 className={`text-xs font-semibold ${section.id === "other" ? "text-muted" : "text-fg"}`}>
+    <div className="mb-1 mt-4 first:mt-0" data-section={section.id}>
+      <h4 className={`text-[14px] font-semibold ${section.id === "other" ? "text-muted" : "text-fg"}`}>
         {section.title}
-        {section.id === "other" && <span className="ml-1.5 rounded border border-dashed border-line px-1 py-px align-middle text-[10px] font-normal text-muted">not a standard section</span>}
+        {section.id === "other" && <span className={`${TAG_CLASS.muted} ml-1.5 rounded-full`}>not a standard section</span>}
       </h4>
       {section.id === "differences" && <p data-differences-note className="text-[11px] text-muted">{DIFFERENCES_NOTE}</p>}
       {mine.map((n) => (
-        <span key={n.code} data-structure-note={n.code} className="mr-1 mt-0.5 inline-block rounded bg-amber-400/15 px-1 py-px text-[11px] text-amber-200">
+        <span key={n.code} data-structure-note={n.code} className={`${TAG_CLASS.warn} mr-1 mt-0.5`}>
           {STRUCTURE_NOTE_TEXT[n.code]}
         </span>
       ))}

@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import Collapsible from "@/components/ui/Collapsible";
 import type { AnswerError, AnswerPhase } from "@/lib/ai/client/chat-state";
 import type { ContextReport as Report, MessageStatus, StoredCitation, StoredMessage, StoredSection, StoredStatement } from "@/lib/ai/conversation";
-import { checkLine, chipChecks, countsLine, DISCLAIMER, groundingCounts, groupTag, TAG_TEXT, TAG_TITLE } from "@/lib/ai/grounding/display";
+import { checkLine, chipChecks, countsLine, DISCLAIMER, groundingCounts, groupTag, TAG_CLASS, TAG_TEXT, TAG_TITLE } from "@/lib/ai/grounding/display";
 import { STRUCTURE_NOTE_TEXT, type StructureNoteCode, structureNotes } from "@/lib/ai/synthesis/structure";
 import type { FinishReason, FlagReason } from "@/lib/ai/types";
 import { type ChatLibrary, type ChatNav, KIND_LABEL, openRef, refState, STATE_NOTE } from "./citation-view";
@@ -61,7 +61,7 @@ function CitationChip({ c, lib, nav, onSnapshot, onCard }: { c: StoredCitation; 
       onClick={() => {
         if (!openRef(c.kind, c.ref, c.quote, lib, nav)) onSnapshot(c);
       }}
-      className={`mx-0.5 inline max-w-full rounded px-1 py-px align-baseline text-[11px] font-medium ${state === "ok" ? "bg-accent-soft text-accent hover:bg-accent/25" : "bg-amber-400/15 text-amber-200"}`}
+      className={`mx-0.5 inline max-w-full rounded px-1 py-px align-baseline text-[11px] font-medium ${state === "ok" ? "bg-accent-soft text-accent hover:bg-accent/25" : "border border-amber-400/25 bg-amber-400/[0.06] text-amber-300/90"}`}
     >
       {c.label}
       {note && ` · ${note}`}
@@ -84,7 +84,7 @@ function plainMarks(citations: readonly StoredCitation[], flags: Flags, lib: Cha
     ...flags.map((f, i) => ({
       at: f.at,
       node: (
-        <span key={`f${i}`} data-flag-chip title={FLAG_TEXT[f.reason]} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">
+        <span key={`f${i}`} data-flag-chip title={FLAG_TEXT[f.reason]} className={TAG_CLASS.warn}>
           {TAG_TEXT.notChecked}
         </span>
       ),
@@ -92,16 +92,39 @@ function plainMarks(citations: readonly StoredCitation[], flags: Flags, lib: Cha
   ];
 }
 
+/**
+ * Inline formatting for a leaf run of plain text (no citation chip or tag inside it): collapses a single line break into
+ * a space, so a sentence the model wrapped onto its own line reads as one flowing sentence, and renders markdown's
+ * `**bold**` / `*italic*` as real emphasis instead of showing the asterisks. This only changes how a slice of text is
+ * drawn — it runs after every statement/citation offset has already been used to cut the slice, so it never shifts them.
+ */
+function renderRun(raw: string, keyBase: string): ReactNode[] {
+  const collapsed = raw.replace(/\s*\n\s*/g, " ");
+  const out: ReactNode[] = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let i = 0;
+  while ((m = re.exec(collapsed))) {
+    if (m.index > last) out.push(<Fragment key={`${keyBase}t${i++}`}>{collapsed.slice(last, m.index)}</Fragment>);
+    if (m[1] !== undefined) out.push(<strong key={`${keyBase}b${i++}`} className="font-semibold text-fg">{m[1]}</strong>);
+    else out.push(<em key={`${keyBase}i${i++}`}>{m[2]}</em>);
+    last = re.lastIndex;
+  }
+  if (last < collapsed.length || out.length === 0) out.push(<Fragment key={`${keyBase}t${i++}`}>{collapsed.slice(last)}</Fragment>);
+  return out;
+}
+
 function interleave(text: string, from: number, to: number, marks: { at: number; node: ReactNode }[], keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
   let last = from;
   for (const m of marks) {
     const at = Math.max(last, Math.min(to, m.at));
-    if (at > last) out.push(<Fragment key={`${keyBase}t${last}`}>{text.slice(last, at)}</Fragment>);
+    if (at > last) out.push(...renderRun(text.slice(last, at), `${keyBase}t${last}`));
     out.push(m.node);
     last = at;
   }
-  if (last < to) out.push(<Fragment key={`${keyBase}t${last}`}>{text.slice(last, to)}</Fragment>);
+  if (last < to) out.push(...renderRun(text.slice(last, to), `${keyBase}t${last}`));
   return out;
 }
 
@@ -110,9 +133,14 @@ function Body({ text, citations, flags, lib, nav, onSnapshot }: { text: string; 
   return <>{interleave(text, 0, text.length, marks, "")}</>;
 }
 
+/**
+ * A statement's class is still carried as `data-statement` for anything that needs it, but it no longer underlines the
+ * prose itself: the citation chip right after a cited statement, and the tag after an uncited one, already say which is
+ * which, so the text underneath can read as plain, undecorated prose.
+ */
 const CLASS_STYLE: Record<StoredStatement["cls"], string> = {
-  cited: "underline decoration-accent/60 decoration-solid underline-offset-4",
-  cited_group: "underline decoration-accent/60 decoration-dashed underline-offset-4",
+  cited: "",
+  cited_group: "",
   interpretation: "",
   uncited: "",
 };
@@ -139,13 +167,13 @@ function StatementBody({ text, statements, citations, flags, lib, nav, onSnapsho
         {interleave(text, from, to, inside, `s${k}`)}
       </span>,
     );
-    if (st.cls === "cited_group") out.push(<span key={`gt${k}`} data-group-tag title={TAG_TITLE.cited_group} className="mx-0.5 rounded bg-elevated px-1 py-px align-baseline text-[11px] text-muted">{groupTag(st.sentences)}</span>);
-    if (st.cls === "interpretation") out.push(<span key={`it${k}`} data-interpretation-tag title={TAG_TITLE.interpretation} className="mx-0.5 rounded bg-elevated px-1 py-px align-baseline text-[11px] text-muted">{TAG_TEXT.interpretation}</span>);
-    if (st.mayStateFact) out.push(<span key={`ft${k}`} data-fact-flag title={TAG_TITLE.fact} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{TAG_TEXT.fact}</span>);
+    if (st.cls === "cited_group") out.push(<span key={`gt${k}`} data-group-tag title={TAG_TITLE.cited_group} className={TAG_CLASS.muted}>{groupTag(st.sentences)}</span>);
+    if (st.cls === "interpretation") out.push(<span key={`it${k}`} data-interpretation-tag title={TAG_TITLE.interpretation} className={TAG_CLASS.muted}>{TAG_TEXT.interpretation}</span>);
+    if (st.mayStateFact) out.push(<span key={`ft${k}`} data-fact-flag title={TAG_TITLE.fact} className={TAG_CLASS.warn}>{TAG_TEXT.fact}</span>);
     for (const [j, ck] of chipChecks(st).entries())
-      out.push(<span key={`ck${k}-${j}`} data-check-chip={ck.code} title={ck.text} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{checkLine(ck.code)}</span>);
+      out.push(<span key={`ck${k}-${j}`} data-check-chip={ck.code} title={ck.text} className={TAG_CLASS.warn}>{checkLine(ck.code)}</span>);
     for (const code of notes?.get(st.from + base) ?? [])
-      out.push(<span key={`sn${k}-${code}`} data-structure-note={code} className="mx-0.5 rounded bg-amber-400/15 px-1 py-px align-baseline text-[11px] text-amber-200">{STRUCTURE_NOTE_TEXT[code]}</span>);
+      out.push(<span key={`sn${k}-${code}`} data-structure-note={code} className={TAG_CLASS.warn}>{STRUCTURE_NOTE_TEXT[code]}</span>);
     if (cites[0] && !perMarker) out.push(<button key={`pb${k}`} type="button" data-passage-button={cites[0].marker} aria-label={`Show the passage cited as ${cites[0].label}`} title="Show the passage as it was sent" onClick={() => onCard(cites[0], st)} className="mr-0.5 rounded px-1 py-px align-baseline text-[11px] text-muted hover:text-fg">passage</button>);
     prev = to;
   });
@@ -154,6 +182,175 @@ function StatementBody({ text, statements, citations, flags, lib, nav, onSnapsho
   const rest = all.filter((m) => !used.has(m.i));
   if (rest.length) out.push(...rest.map((m) => m.node));
   return <>{out}</>;
+}
+
+/* ---------- reading flow: headings, paragraphs, lists and quotations the model wrote as markdown (presentation only) ---------- */
+
+/** A single line's char range, excluding its trailing newline. */
+interface RawLine { from: number; to: number; text: string }
+
+function splitLines(text: string): RawLine[] {
+  const lines: RawLine[] = [];
+  let start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i === text.length || text[i] === "\n") {
+      lines.push({ from: start, to: i, text: text.slice(start, i) });
+      start = i + 1;
+    }
+  }
+  return lines;
+}
+
+/**
+ * A line that is entirely `**bold**` (the model's own heading style) or a markdown ATX heading (`#`, `##`, …): its level,
+ * and the char range of the label itself, with the `**`/`#` markers excluded (offsets local to `line`, not yet shifted
+ * by the line's position in the full text). A statement a few words into a heading (the backend may split a sentence at
+ * "1." as if it ended there) still only tags that word: the `**` markers are cut by range, never by text search, so a
+ * stray `**` inside a citation or a tag's own text is never mistaken for one.
+ */
+function headingBounds(line: string): { level: 1 | 2; from: number; to: number } | null {
+  const indent = line.length - line.trimStart().length;
+  const trimmed = line.trim();
+  const bold = /^\*\*(.+)\*\*$/.exec(trimmed);
+  if (bold) {
+    const label = bold[1].trim();
+    if (!label) return null;
+    // "2.1 Pre-training and Transfer" reads as a sub-heading of "2. The Transformer Architecture".
+    const level = /^\d+\.\d/.test(label) ? 2 : 1;
+    return { level, from: indent + 2, to: indent + trimmed.length - 2 };
+  }
+  const atx = /^(#{1,6})\s+(.+)$/.exec(trimmed);
+  if (atx && atx[2].trim()) return { level: atx[1].length >= 3 ? 2 : 1, from: indent + atx[0].length - atx[2].length, to: indent + trimmed.length };
+  return null;
+}
+
+type LineKind = "blank" | "heading" | "list-ul" | "list-ol" | "quote" | "text";
+const LIST_UL_RE = /^(?:-|\*)\s+/;
+const LIST_OL_RE = /^\d+\.\s+/;
+const QUOTE_RE = /^>\s?/;
+
+function classifyLine(line: string): LineKind {
+  const t = line.trim();
+  if (!t) return "blank";
+  if (headingBounds(line)) return "heading";
+  if (LIST_UL_RE.test(t)) return "list-ul";
+  if (LIST_OL_RE.test(t)) return "list-ol";
+  if (QUOTE_RE.test(t)) return "quote";
+  return "text";
+}
+
+interface FlowBlock {
+  from: number;
+  to: number;
+  kind: "heading" | "paragraph" | "list" | "quote";
+  level?: 1 | 2;
+  ordered?: boolean;
+  /** The first item's own number, so a list that picks up mid-sequence (e.g. starts at "4.") numbers correctly. */
+  start?: number;
+  /** For a list or a quotation: each line's range with its `- `/`1. `/`> ` marker already excluded. */
+  items?: { from: number; to: number }[];
+}
+
+/** Groups the answer's lines into headings, paragraphs, lists and quotations, by markdown shape alone (plan: presentation only). */
+function groupBlocks(text: string): FlowBlock[] {
+  const lines = splitLines(text);
+  const blocks: FlowBlock[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const kind = classifyLine(lines[i].text);
+    if (kind === "blank") { i++; continue; }
+    if (kind === "heading") {
+      const hb = headingBounds(lines[i].text)!;
+      blocks.push({ from: lines[i].from + hb.from, to: lines[i].from + hb.to, kind: "heading", level: hb.level });
+      i++;
+      continue;
+    }
+    if (kind === "list-ul" || kind === "list-ol" || kind === "quote") {
+      const markerRe = kind === "quote" ? QUOTE_RE : kind === "list-ul" ? LIST_UL_RE : LIST_OL_RE;
+      const firstLine = lines[i].text.trim();
+      const items: { from: number; to: number }[] = [];
+      while (i < lines.length && classifyLine(lines[i].text) === kind) {
+        const indent = lines[i].text.length - lines[i].text.trimStart().length;
+        const markerLen = markerRe.exec(lines[i].text.trim())?.[0].length ?? 0;
+        items.push({ from: lines[i].from + indent + markerLen, to: lines[i].to });
+        i++;
+      }
+      const start = kind === "list-ol" ? Number(/^\d+/.exec(firstLine)?.[0]) : undefined;
+      blocks.push(
+        kind === "quote"
+          ? { from: items[0].from, to: items[items.length - 1].to, kind: "quote", items }
+          : { from: items[0].from, to: items[items.length - 1].to, kind: "list", ordered: kind === "list-ol", start, items },
+      );
+      continue;
+    }
+    const start = i;
+    while (i < lines.length && classifyLine(lines[i].text) === "text") i++;
+    blocks.push({ from: lines[start].from, to: lines[i - 1].to, kind: "paragraph" });
+  }
+  return blocks;
+}
+
+/** Shared params for rendering one slice of an answer's text through Body or StatementBody, offsets rebased to the slice. */
+interface FlowProps {
+  text: string;
+  statements: readonly StoredStatement[];
+  citations: readonly StoredCitation[];
+  flags: Flags;
+  lib: ChatLibrary;
+  nav: ChatNav;
+  onSnapshot: (c: StoredCitation) => void;
+  onCard: (c: StoredCitation, s?: StoredStatement) => void;
+  base?: number;
+  notes?: ReadonlyMap<number, readonly StructureNoteCode[]>;
+  perMarker?: boolean;
+}
+
+/** Renders the answer's prose as headings, paragraphs, lists and quotations instead of one block of pre-wrapped text. */
+function FlowBlocks({ text, statements, citations, flags, lib, nav, onSnapshot, onCard, base = 0, notes, perMarker = false }: FlowProps) {
+  const blocks = groupBlocks(text);
+  const renderSlice = (from: number, to: number, last: boolean, key: string) => {
+    const inRange = (at: number) => at >= from && (last ? true : at < to);
+    const slice = text.slice(from, to);
+    const sts = statements.filter((st) => inRange(st.from)).map((st) => ({ ...st, from: st.from - from, to: st.to - from }));
+    const cits = citations.filter((c) => inRange(c.at)).map((c) => ({ ...c, at: c.at - from, ...(c.from !== undefined ? { from: Math.max(0, c.from - from) } : {}) }));
+    const fls = flags.filter((f) => inRange(f.at)).map((f) => ({ ...f, at: f.at - from }));
+    return sts.length > 0 ? (
+      <StatementBody key={key} text={slice} statements={sts} citations={cits} flags={fls} lib={lib} nav={nav} onSnapshot={onSnapshot} onCard={onCard} base={base + from} notes={notes} perMarker={perMarker} />
+    ) : (
+      <Body key={key} text={slice} citations={cits} flags={fls} lib={lib} nav={nav} onSnapshot={onSnapshot} />
+    );
+  };
+  return (
+    <>
+      {blocks.map((b, i) => {
+        const last = i === blocks.length - 1;
+        if (b.kind === "heading") {
+          const cls = b.level === 2 ? "mt-3 text-[12.5px] font-semibold text-fg first:mt-0" : "mt-4 text-[14px] font-semibold text-fg first:mt-0";
+          return b.level === 2 ? <h5 key={i} className={cls}>{renderSlice(b.from, b.to, last, `h${i}`)}</h5> : <h4 key={i} className={cls}>{renderSlice(b.from, b.to, last, `h${i}`)}</h4>;
+        }
+        if (b.kind === "quote") {
+          return (
+            <blockquote key={i} className="my-2 space-y-1 border-l-2 border-accent-strong/60 pl-3 text-fg/90 italic">
+              {b.items!.map((it, j) => <p key={j} className="leading-[1.7]">{renderSlice(it.from, it.to, last && j === b.items!.length - 1, `q${i}-${j}`)}</p>)}
+            </blockquote>
+          );
+        }
+        if (b.kind === "list") {
+          const items = b.items!;
+          return b.ordered ? (
+            <ol key={i} start={b.start} className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-[1.7] text-fg">
+              {items.map((it, j) => <li key={j}>{renderSlice(it.from, it.to, last && j === items.length - 1, `li${i}-${j}`)}</li>)}
+            </ol>
+          ) : (
+            <ul key={i} className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-[1.7] text-fg">
+              {items.map((it, j) => <li key={j}>{renderSlice(it.from, it.to, last && j === items.length - 1, `li${i}-${j}`)}</li>)}
+            </ul>
+          );
+        }
+        return <p key={i} className="mt-2.5 text-[13px] leading-[1.7] text-fg first:mt-0">{renderSlice(b.from, b.to, last, `p${i}`)}</p>;
+      })}
+    </>
+  );
 }
 
 /**
@@ -186,15 +383,7 @@ function SectionedText({ p, onSnapshot, onCard }: { p: AnswerViewProps; onSnapsh
         return (
           <div key={b.index}>
             {b.section && <SectionHeader section={b.section} index={b.index} notes={all} />}
-            {slice && (
-              <p className="whitespace-pre-wrap">
-                {sts.length > 0 ? (
-                  <StatementBody text={slice} statements={sts} citations={cits} flags={fls} lib={p.lib} nav={p.nav} onSnapshot={onSnapshot} onCard={onCard} base={b.from} notes={noteMap} perMarker />
-                ) : (
-                  <Body text={slice} citations={cits} flags={fls} lib={p.lib} nav={p.nav} onSnapshot={onSnapshot} />
-                )}
-              </p>
-            )}
+            {slice && <FlowBlocks text={slice} statements={sts} citations={cits} flags={fls} lib={p.lib} nav={p.nav} onSnapshot={onSnapshot} onCard={onCard} base={b.from} notes={noteMap} perMarker />}
           </div>
         );
       })}
@@ -251,13 +440,7 @@ export default function AnswerView(p: AnswerViewProps) {
           </div>
         )}
         {p.text && !(p.sections && p.sections.length > 0) && (
-          <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg">
-            {p.statements && p.statements.length > 0 ? (
-              <StatementBody text={p.text} statements={p.statements} citations={p.citations} flags={p.flags ?? []} lib={p.lib} nav={p.nav} onSnapshot={setSnapshot} onCard={(c, s) => setCard({ c, s })} />
-            ) : (
-              <Body text={p.text} citations={p.citations} flags={p.flags ?? []} lib={p.lib} nav={p.nav} onSnapshot={setSnapshot} />
-            )}
-          </p>
+          <FlowBlocks text={p.text} statements={p.statements ?? []} citations={p.citations} flags={p.flags ?? []} lib={p.lib} nav={p.nav} onSnapshot={setSnapshot} onCard={(c, s) => setCard({ c, s })} />
         )}
 
         {streaming && p.stalled && <p role="status" className="mt-1 text-[11px] text-muted">Still working… The free tier can be slow. You can stop at any time.</p>}

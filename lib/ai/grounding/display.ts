@@ -18,6 +18,17 @@ export const TAG_TEXT = {
   notChecked: "not checked",
 } as const;
 
+/**
+ * Shared look for the small inline tags that follow a statement (M4-C) or a synthesis section (M4-D). Kept here, next to
+ * the wording, so every tag in the grounding UI reads the same way: a quiet label, never an alert banner. "muted" is a
+ * neutral note (grouped, AI interpretation); "warn" is still a caution (uncited, a check that failed) but restrained,
+ * a thin tint rather than a solid fill, so it does not read as an error.
+ */
+export const TAG_CLASS = {
+  muted: "mx-0.5 inline-block rounded-full bg-elevated px-1.5 py-px align-baseline text-[10px] font-medium text-muted",
+  warn: "mx-0.5 inline-block rounded-full border border-amber-400/25 bg-amber-400/[0.06] px-1.5 py-px align-baseline text-[10px] font-medium text-amber-300/90",
+} as const;
+
 export const groupTag = (sentences: number) => `follows ${sentences} sentences`;
 
 /** Titles (hover text) of the statement tags. */

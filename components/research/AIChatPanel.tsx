@@ -119,7 +119,9 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   }, [active]);
 
   const pendingText = chat.pending?.answer.text;
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [chat.thread.length, pendingText, chat.pending?.answer.phase]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [chat.thread.length, pendingText, chat.pending?.answer.phase]);
 
   const av = chat.availability;
   const off = av.state === "off";

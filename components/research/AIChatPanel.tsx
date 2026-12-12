@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUp, Bot, Square } from "lucide-react";
+import { ArrowUp, Bot, Loader2, Mic, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import AnswerView from "@/components/research/ai/AnswerView";
 import AiAssistedList from "@/components/research/ai/AiAssistedList";
@@ -11,6 +11,8 @@ import type { WriteTools } from "@/components/research/ai/write-tools";
 import { planInsertion } from "@/lib/ai/insert/plan";
 import type { ChatLibrary, ChatNav } from "@/components/research/ai/citation-view";
 import { useAiChat, type UseAiChatArgs } from "@/components/research/useAiChat";
+import { useVoiceInput } from "@/components/research/useVoiceInput";
+import { appendTranscript } from "@/components/research/voice-input-helpers";
 import type { ChatScope } from "@/lib/ai/types";
 import { SUGGESTED_QUESTIONS } from "@/lib/mock-data";
 
@@ -45,6 +47,8 @@ const MODES: readonly (readonly [Mode, string])[] = [
 ];
 const SCOPE_LABEL: Record<ChatScope, string> = { document: "This document", selection: "Selected text", project: "This project" };
 
+const timer = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 /* First-use notice (B-D6). Remembered under its own key; the "scholara:v1" payload is never touched. */
 export const NOTICE_KEY = "scholara:ai-notice-seen";
 const noticeListeners = new Set<() => void>();
@@ -73,7 +77,7 @@ function FirstUseNotice({ provider, onDismiss }: { provider: "groq" | "mock" | n
     <section aria-label="About AI answers" className="rounded-lg border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">
       <h3 className="mb-1 text-xs font-medium text-fg">About AI answers</h3>
       {provider === "mock" ? (
-        <p>This server uses Scholara&apos;s built-in test provider. Nothing is sent to Groq or anywhere else; answers are placeholders.</p>
+        <p>This server uses Scholara&apos;s built-in test provider. Nothing is sent to Groq or anywhere else; answers and voice transcripts are placeholders.</p>
       ) : (
         <>
           <p>
@@ -92,6 +96,10 @@ function FirstUseNotice({ provider, onDismiss }: { provider: "groq" | "mock" | n
             Nothing from other projects is sent, and each answer lists exactly what was sent. Groq does not keep your inputs by default but may keep logs for up to 30 days (you can opt out in
             Groq&apos;s Data Controls). Free limits are small (about 8,000 tokens a minute and 200,000 a day, shared by your Groq organisation). Conversations are kept only until you reload
             the page.
+          </p>
+          <p className="mt-1.5">
+            Using the microphone button (or ⌘/Ctrl+Shift+V) sends that recording to Groq, on the same free tier, to produce a text transcript. Scholara never stores the recording itself, only the
+            resulting text, which you can edit before sending.
           </p>
         </>
       )}
@@ -127,6 +135,13 @@ export default function AIChatPanel(p: AIChatPanelProps) {
   const off = av.state === "off";
   const noSelection = scope === "selection" && !p.selectionText;
   const blocked = off || av.state === "denied" || !p.documentId || noSelection || chat.cooldown > 0 || chat.busy;
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const voice = useVoiceInput({
+    onTranscript: (text) => setInput((cur) => appendTranscript(cur, text)),
+    inputRef: textareaRef,
+    disabled: off || mode !== "ask" || !active,
+  });
 
   /** Why Send to Groq is unavailable in Synthesize mode (shown in the preflight). */
   const synthesisBlock = off
@@ -281,25 +296,70 @@ export default function AIChatPanel(p: AIChatPanelProps) {
           </p>
         )}
         {scope === "project" && <p className="mb-2 text-[11px] text-muted">Searches every document in this project and its research.</p>}
+        {voice.error && (
+          <p role="status" className="mb-2 flex items-center justify-between gap-2 text-[11px] leading-relaxed text-amber-200">
+            <span>{voice.error}</span>
+            <button type="button" onClick={voice.dismissError} className="shrink-0 text-muted hover:text-fg" aria-label="Dismiss">
+              <X size={12} />
+            </button>
+          </p>
+        )}
         <div className="flex items-end gap-2 rounded-xl border border-line bg-surface p-2 focus-within:border-accent/60">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
-            rows={1}
-            maxLength={4000}
-            placeholder="Ask about your research…"
-            aria-label="Message"
-            className="max-h-28 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13px] text-fg outline-none placeholder:text-muted/70"
-          />
-          {chat.busy ? (
-            <button type="button" aria-label="Stop" onClick={chat.stop} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-fg transition-colors hover:bg-elevated/80">
+          {voice.state === "recording" ? (
+            <div className="flex flex-1 items-center gap-2 px-1.5 py-1.5">
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-400" aria-hidden />
+              <span className="shrink-0 text-[12px] tabular-nums text-muted">{timer(voice.seconds)}</span>
+              <span className="flex flex-1 items-center gap-0.5" aria-hidden>
+                {[0.5, 1, 0.75, 1, 0.6].map((factor, i) => (
+                  <span key={i} className="w-0.5 rounded-full bg-accent transition-[height] duration-100" style={{ height: `${4 + voice.level * 16 * factor}px` }} />
+                ))}
+              </span>
+              <span className="text-[11px] text-muted">Listening…</span>
+            </div>
+          ) : voice.state === "processing" ? (
+            <div className="flex flex-1 items-center gap-2 px-1.5 py-1.5 text-[13px] text-muted">
+              <Loader2 size={14} className="animate-spin" />
+              Transcribing…
+            </div>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
+              rows={1}
+              maxLength={4000}
+              placeholder="Ask about your research…"
+              aria-label="Message"
+              className="max-h-28 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13px] text-fg outline-none placeholder:text-muted/70"
+            />
+          )}
+          {voice.state === "recording" && (
+            <button type="button" aria-label="Cancel recording" onClick={voice.cancel} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-fg">
+              <X size={14} />
+            </button>
+          )}
+          {voice.state === "recording" ? (
+            <button type="button" aria-label="Stop recording" onClick={voice.toggle} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90">
               <Square size={14} />
             </button>
-          ) : (
-            <button type="submit" aria-label="Send" disabled={!input.trim() || blocked} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
-              <ArrowUp size={16} />
-            </button>
+          ) : voice.state === "processing" ? null : (
+            <>
+              {voice.supported && !off && (
+                <button type="button" aria-label="Voice input" title="Voice input (⌘/Ctrl+Shift+V)" onClick={voice.toggle} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-fg">
+                  <Mic size={16} />
+                </button>
+              )}
+              {chat.busy ? (
+                <button type="button" aria-label="Stop" onClick={chat.stop} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-fg transition-colors hover:bg-elevated/80">
+                  <Square size={14} />
+                </button>
+              ) : (
+                <button type="submit" aria-label="Send" disabled={!input.trim() || blocked} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+                  <ArrowUp size={16} />
+                </button>
+              )}
+            </>
           )}
         </div>
           </>

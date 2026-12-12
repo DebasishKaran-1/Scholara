@@ -7,6 +7,7 @@ import { createLimiter } from "../lib/ai/server/limiter";
 import { createMockProvider, type MockScenario } from "../lib/ai/server/mock";
 import { type AiProvider, ProviderError } from "../lib/ai/server/provider";
 import { MOCK_SCENARIO_HEADER, providerFor } from "../lib/ai/server/runtime";
+import { createTranscribeLimiter } from "../lib/ai/server/transcribe-limiter";
 
 /** POST /api/ai/chat called directly with the MockProvider. No key, no network. */
 
@@ -298,11 +299,12 @@ describe("client headers cannot change server-enforced limits", () => {
   it("the mock-scenario header is read only in mock mode", () => {
     const groq: AiProvider = { name: "groq", open: vi.fn() };
     const hdr = new Headers({ [MOCK_SCENARIO_HEADER]: "non_free_plan" });
-    const groqRt = { config: readConfig({ GROQ_API_KEY: "k" }), limiter: createLimiter(readConfig({}).limits, readConfig({}).guard), groq };
+    const transcribeLimiter = createTranscribeLimiter(readConfig({}).transcribeLimits);
+    const groqRt = { config: readConfig({ GROQ_API_KEY: "k" }), limiter: createLimiter(readConfig({}).limits, readConfig({}).guard), groq, transcribeLimiter };
     expect(providerFor(groqRt, hdr)).toBe(groq);
-    const offRt = { config: readConfig({}), limiter: groqRt.limiter };
+    const offRt = { config: readConfig({}), limiter: groqRt.limiter, transcribeLimiter };
     expect(providerFor(offRt, hdr).name).toBe("off");
-    const mockRt = { config: readConfig({ AI_PROVIDER: "mock" }), limiter: groqRt.limiter };
+    const mockRt = { config: readConfig({ AI_PROVIDER: "mock" }), limiter: groqRt.limiter, transcribeLimiter };
     expect(providerFor(mockRt, hdr).name).toBe("mock");
   });
 });

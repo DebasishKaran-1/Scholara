@@ -122,7 +122,9 @@ export type AiErrorCode =
   | "model_unavailable"
   | "server"
   | "network"
-  | "incomplete";
+  | "incomplete"
+  /** POST /api/ai/transcribe only: the audio was well-formed but Whisper heard no speech in it. */
+  | "empty_audio";
 
 export type LimitCounter = "requests_per_minute" | "requests_per_day" | "tokens_per_minute" | "tokens_per_day";
 

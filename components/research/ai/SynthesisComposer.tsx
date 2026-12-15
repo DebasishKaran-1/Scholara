@@ -157,7 +157,7 @@ export default function SynthesisComposer(p: SynthesisComposerProps) {
       </label>
 
       {!preview && (
-        <button ref={prepareRef} type="button" data-synthesis-prepare onClick={prepare} disabled={!canPrepare} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+        <button ref={prepareRef} type="button" data-synthesis-prepare onClick={prepare} disabled={!canPrepare} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
           Review what will be sent
         </button>
       )}
@@ -200,7 +200,7 @@ export default function SynthesisComposer(p: SynthesisComposerProps) {
           </details>
           {p.blockedReason && <p role="status" className="text-amber-200">{p.blockedReason}</p>}
           <div className="flex gap-2">
-            <button type="button" data-synthesis-send onClick={doSend} disabled={usable >= MIN_SYNTHESIS_SOURCES ? !sendable : working || p.busy} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+            <button type="button" data-synthesis-send onClick={doSend} disabled={usable >= MIN_SYNTHESIS_SOURCES ? !sendable : working || p.busy} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
               {usable >= MIN_SYNTHESIS_SOURCES ? "Send to Groq" : "Add note to chat"}
             </button>
             <button type="button" data-synthesis-cancel onClick={cancel} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-medium text-fg hover:border-accent/50">

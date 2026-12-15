@@ -61,7 +61,7 @@ export default function EvidenceFinder(p: { getSnapshot: () => ResearchSnapshot;
         <button type="button" data-finder-use-selection onClick={useSelection} className="rounded-md border border-line px-3 py-1.5 text-[12px] font-medium text-fg hover:border-accent/50">
           Use my selection
         </button>
-        <button type="button" data-finder-search onClick={search} disabled={busy || !claim.trim()} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+        <button type="button" data-finder-search onClick={search} disabled={busy || !claim.trim()} className="rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
           Find evidence
         </button>
       </div>

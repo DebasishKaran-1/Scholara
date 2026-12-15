@@ -378,7 +378,7 @@ export default function PdfReaderDialog({ file, source, initialPage, highlight, 
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => canCapture && capture()}
             title={sourceState !== "ok" ? "Restore the source to capture evidence" : selection ? "Save the selected text as evidence" : "Select text on the page first"}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-white transition-colors ${canCapture ? "bg-accent-strong hover:bg-accent-strong/90" : "bg-accent-strong/40"}`}
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-accent-ink transition-colors ${canCapture ? "bg-accent-strong hover:bg-accent-strong/90" : "bg-accent-strong/40"}`}
           >
             <Quote size={13} /> <span className="max-sm:sr-only">Capture as evidence</span>
           </button>

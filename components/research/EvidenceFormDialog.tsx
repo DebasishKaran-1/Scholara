@@ -227,7 +227,7 @@ export default function EvidenceFormDialog({ mode, initial, defaultSourceId, pre
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
             <button type="button" onClick={leave} className="h-8 rounded-md border border-line px-3 text-xs font-medium text-fg hover:bg-surface">Cancel</button>
-            <button type="submit" className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-white hover:bg-accent-strong/90">{mode === "add" ? "Save evidence" : relinking ? "Save and relink" : "Save changes"}</button>
+            <button type="submit" className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-accent-ink hover:bg-accent-strong/90">{mode === "add" ? "Save evidence" : relinking ? "Save and relink" : "Save changes"}</button>
           </div>
         </form>
       </div>

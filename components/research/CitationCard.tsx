@@ -309,7 +309,7 @@ export default function CitationCard({ data, lookup, sources, attachedIds, ancho
           />
           <div className="mt-2.5 flex justify-end gap-2">
             <button type="button" onClick={leaveSub} className={btn}>Back</button>
-            <button type="button" disabled={chosen.length === 0} onClick={() => addAll(chosen)} className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-white hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" disabled={chosen.length === 0} onClick={() => addAll(chosen)} className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-accent-ink hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50">
               {chosen.length > 1 ? `Add ${chosen.length} sources` : "Add"}
             </button>
           </div>
@@ -332,7 +332,7 @@ export default function CitationCard({ data, lookup, sources, attachedIds, ancho
           />
           <div className="mt-2.5 flex justify-end gap-2">
             <button type="button" onClick={leaveSub} className={btn}>Cancel</button>
-            <button type="button" disabled={chosen.length === 0} onClick={() => relink(sub.id, chosen[0])} className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-white hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" disabled={chosen.length === 0} onClick={() => relink(sub.id, chosen[0])} className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-accent-ink hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50">
               Relink
             </button>
           </div>

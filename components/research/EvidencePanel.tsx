@@ -122,7 +122,7 @@ export default function EvidencePanel(p: EvidencePanelProps) {
         <p className="flex-1 text-xs text-muted" data-evidence-count>
           {p.evidence.length === 0 ? "No evidence yet" : filtering || effectiveScope === "document" ? `${shown.length} shown · ${plural(p.evidence.length, "record")} in total` : plural(p.evidence.length, "record")}
         </p>
-        <button type="button" onClick={p.onAdd} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent-strong px-2.5 text-xs font-medium text-white hover:bg-accent-strong/90">
+        <button type="button" onClick={p.onAdd} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent-strong px-2.5 text-xs font-medium text-accent-ink hover:bg-accent-strong/90">
           <Plus size={13} /> Add evidence
         </button>
       </div>

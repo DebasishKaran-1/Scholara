@@ -8,10 +8,12 @@
   --fg: #f0eee9;
   --muted: #a8abb4;
   --border: #41434a;
-  /* Contrast (WCAG AA, 4.5:1): accent text sits on accent-soft over surface or elevated, 4.67:1 at worst; white on accent-strong is 5.51:1. */
-  --accent: #8fb3e2;
-  --accent-strong: #3b6aa8;
-  --accent-soft: rgba(123, 163, 217, 0.14);
+  /* Contrast (WCAG AA): #ff6a1f on surface is 4.95:1, on elevated 4.48:1 (icons/borders need only 3:1); #ff8244 (hover, links, citations, focus rings) clears 4.5:1 on every surface; #1a0f08 on #ff6a1f is 6.58:1. */
+  --accent: #ff6a1f;
+  --accent-hover: #ff8244;
+  --accent-strong: #ff6a1f;
+  --accent-soft: rgba(255, 106, 31, 0.14);
+  --accent-ink: #1a0f08;
 }
 
 @theme inline {
@@ -22,8 +24,10 @@
   --color-muted: var(--muted);
   --color-line: var(--border);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-serif: var(--font-source-serif), Georgia, serif;
 }
@@ -37,9 +41,9 @@ body {
   overflow: hidden;
 }
 
-::selection { background: rgba(123, 163, 217, 0.35); }
+::selection { background: rgba(255, 106, 31, 0.35); }
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 1px; }
 
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
@@ -65,7 +69,7 @@ body {
   color: var(--muted);
   font-style: italic;
 }
-.scholara-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.scholara-prose a { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
 .scholara-prose p.is-editor-empty:first-child::before,
 .scholara-prose .is-empty::before {
   content: attr(data-placeholder);
@@ -78,24 +82,24 @@ body {
 /* Citations: author-year text rendered live from the source, set inline in the prose. */
 .scholara-prose [data-citation] {
   display: inline;
-  color: var(--accent);
+  color: var(--accent-hover);
   border-radius: 0.25rem;
   padding: 0.05em 0.15em;
   margin: 0 -0.05em;
   cursor: pointer;
   user-select: none;
   text-decoration: underline;
-  text-decoration-color: rgba(123, 163, 217, 0.35);
+  text-decoration-color: rgba(255, 130, 68, 0.35);
   text-decoration-style: dotted;
   text-underline-offset: 0.2em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 .scholara-prose [data-citation]:hover {
-  background: rgba(123, 163, 217, 0.18);
-  text-decoration-color: var(--accent);
+  background: rgba(255, 130, 68, 0.18);
+  text-decoration-color: var(--accent-hover);
 }
-.scholara-prose [data-citation]:active { background: rgba(123, 163, 217, 0.3); }
+.scholara-prose [data-citation]:active { background: rgba(255, 130, 68, 0.3); }
 .scholara-prose .ProseMirror-selectednode[data-citation] { background: var(--accent-soft); outline: 2px solid var(--accent); }
 /* A deleted source is still known: the text renders, flagged as restorable. */
 .scholara-prose [data-citation][data-state="deleted"] {
@@ -156,7 +160,7 @@ body {
   transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
 .pdf-text-layer .markedContent { display: contents; }
-.pdf-text-layer ::selection { background: rgba(123, 163, 217, 0.4); color: transparent; }
+.pdf-text-layer ::selection { background: rgba(255, 106, 31, 0.4); color: transparent; }
 .pdf-text-layer .endOfContent {
   display: block;
   position: absolute;

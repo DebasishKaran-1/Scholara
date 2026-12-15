@@ -215,7 +215,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
   };
 
   const btn = "rounded-md border border-line px-3 py-1.5 text-[12px] font-medium text-fg hover:border-accent/50 disabled:opacity-50";
-  const primary = "rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-white hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted";
+  const primary = "rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted";
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

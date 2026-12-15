@@ -144,7 +144,7 @@ export default function PdfImportDialog({ sources, attachedIds, presetSourceId, 
             </p>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={onClose} className="h-8 rounded-md border border-line px-3 text-xs font-medium text-fg hover:bg-surface">Done</button>
-              <button type="button" onClick={() => { onOpenPdf(done.file.id); onClose(); }} className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-white hover:bg-accent-strong/90">Open PDF</button>
+              <button type="button" onClick={() => { onOpenPdf(done.file.id); onClose(); }} className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-accent-ink hover:bg-accent-strong/90">Open PDF</button>
             </div>
           </div>
         ) : (
@@ -253,7 +253,7 @@ export default function PdfImportDialog({ sources, attachedIds, presetSourceId, 
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">
               <button type="button" onClick={onClose} disabled={busy} className="h-8 rounded-md border border-line px-3 text-xs font-medium text-fg hover:bg-surface disabled:opacity-50">Cancel</button>
-              <button type="submit" disabled={busy || unavailable || !ready} className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-white hover:bg-accent-strong/90 disabled:opacity-50">
+              <button type="submit" disabled={busy || unavailable || !ready} className="h-8 rounded-md bg-accent-strong px-3.5 text-xs font-medium text-accent-ink hover:bg-accent-strong/90 disabled:opacity-50">
                 {busy ? "Importing…" : "Import PDF"}
               </button>
             </div>

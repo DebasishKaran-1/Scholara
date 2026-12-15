@@ -98,7 +98,7 @@ export default function CitationPicker({ anchor, sources, attachedIds, onInsert,
           type="button"
           disabled={selected.length === 0}
           onClick={() => commit(null)}
-          className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-white transition-colors hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-7 rounded-md bg-accent-strong px-3 text-xs font-medium text-accent-ink transition-colors hover:bg-accent-strong/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {selected.length > 1 ? `Insert ${selected.length} sources` : "Insert"}
         </button>

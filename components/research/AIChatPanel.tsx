@@ -340,7 +340,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
             </button>
           )}
           {voice.state === "recording" ? (
-            <button type="button" aria-label="Stop recording" onClick={voice.toggle} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90">
+            <button type="button" aria-label="Stop recording" onClick={voice.toggle} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-accent-ink transition-colors hover:bg-accent-strong/90">
               <Square size={14} />
             </button>
           ) : voice.state === "processing" ? null : (
@@ -355,7 +355,7 @@ export default function AIChatPanel(p: AIChatPanelProps) {
                   <Square size={14} />
                 </button>
               ) : (
-                <button type="submit" aria-label="Send" disabled={!input.trim() || blocked} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-white transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+                <button type="submit" aria-label="Send" disabled={!input.trim() || blocked} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-strong text-accent-ink transition-colors hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
                   <ArrowUp size={16} />
                 </button>
               )}

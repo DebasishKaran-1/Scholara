@@ -155,7 +155,7 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
               placeholder="Paste a URL, or leave empty to remove"
               className="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-1 text-xs text-fg placeholder:text-muted/70"
             />
-            <button type="submit" className="rounded bg-accent-strong px-2.5 text-xs font-medium text-white hover:bg-accent-strong/90">Apply</button>
+            <button type="submit" className="rounded bg-accent-strong px-2.5 text-xs font-medium text-accent-ink hover:bg-accent-strong/90">Apply</button>
           </form>
         )}
       </div>

@@ -2,6 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { cloud } from "@/lib/store/cloud-client";
 
+/** Dev-only: GOOGLE_CLIENT_ID/SECRET not being set is a one-line env fix, not a bug — but it should never fail silently. */
+function warnIfGoogleHidden(google: boolean) {
+  if (!google && process.env.NODE_ENV !== "production") {
+    console.warn("[sign-in] Continue with Google is hidden: GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is not set.");
+  }
+}
+
 /**
  * The required sign-in gate's only door (M-gate). A full page, not a dialog: there is no way to dismiss it, and closing the
  * tab is the only exit. The proxy sends every signed-out visitor here, with `next` set to the page they actually asked for.
@@ -26,8 +33,7 @@ function useCountdown(from: number) {
   };
 }
 
-export default function SignInPage({ next }: { next: string }) {
-  const [google, setGoogle] = useState(false);
+export default function SignInPage({ next, google }: { next: string; google: boolean }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -38,8 +44,8 @@ export default function SignInPage({ next }: { next: string }) {
   const resend = useCountdown(RESEND_COOLDOWN_S);
 
   useEffect(() => {
-    void cloud.me().then((r) => setGoogle(r.ok && r.value.backend ? !!r.value.google : false));
-  }, []);
+    warnIfGoogleHidden(google);
+  }, [google]);
   useEffect(() => {
     if (step === "code") codeRef.current?.focus();
   }, [step]);
@@ -77,16 +83,16 @@ export default function SignInPage({ next }: { next: string }) {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-bg p-4">
-      <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 text-sm shadow-2xl">
-        <div className="flex items-center gap-2">
-          <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-accent-strong text-[13px] font-semibold text-accent-ink">S</span>
-          <span className="text-base font-semibold text-fg">Scholara</span>
+      <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-7 text-sm shadow-2xl">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-strong text-[18px] font-semibold text-accent-ink">S</span>
+          <span className="text-lg font-semibold text-fg">Scholara</span>
+          <p className="text-[12px] leading-relaxed text-muted">Sign in to open your research workspace.</p>
         </div>
-        <p className="mt-2 text-[12px] leading-relaxed text-muted">Sign in to open your research workspace.</p>
 
         {step === "email" && (
           <form
-            className="mt-4 space-y-3"
+            className="mt-6 space-y-3"
             aria-label="Sign in"
             onSubmit={(e) => {
               e.preventDefault();
@@ -98,9 +104,9 @@ export default function SignInPage({ next }: { next: string }) {
                 <a
                   href={`/api/auth/google?next=${encodeURIComponent(next)}`}
                   data-google-signin
-                  className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-line text-[12px] font-medium text-fg hover:border-accent/50"
+                  className="flex h-11 w-full items-center justify-center gap-2.5 rounded-md border border-line bg-elevated text-[13px] font-semibold text-fg hover:border-accent/50 hover:bg-elevated/70"
                 >
-                  <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
                     <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13 17.7 9.5 24 9.5z" />
                     <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.6H24v9.1h12.6c-.5 3-2.2 5.4-4.7 7.1l7.3 5.6c4.3-3.9 6.8-9.7 6.8-17.2z" />
                     <path fill="#FBBC05" d="M10.5 19.3a14.2 14.2 0 0 0 0 9.1l-7.9 6.1a24 24 0 0 1 0-21.3z" />

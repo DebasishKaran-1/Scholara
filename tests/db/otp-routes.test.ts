@@ -81,6 +81,24 @@ describe.skipIf(!dbEnabled)("OTP HTTP routes", () => {
     }
   });
 
+  it("rejects send in production when no real mail provider is configured, leaving verify untouched", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevBrevo = process.env.BREVO_API_KEY;
+    const prevResend = process.env.RESEND_API_KEY;
+    process.env.NODE_ENV = "production";
+    delete process.env.BREVO_API_KEY;
+    delete process.env.RESEND_API_KEY;
+    try {
+      const r = await handleOtpSend(req("/api/auth/otp/send", { method: "POST", body: { email: "gated@example.com" } }));
+      expect(r.status).toBe(503);
+      expect((await r.json()).error.code).toBe("email_signin_unavailable");
+    } finally {
+      if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
+      if (prevBrevo === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = prevBrevo;
+      if (prevResend === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = prevResend;
+    }
+  });
+
   it("rate limits sends per email beyond the cooldown test, and per IP", async () => {
     let lastStatus = 0;
     for (let i = 0; i < 7; i++) {

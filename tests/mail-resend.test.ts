@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createBrevoMailer, createMemoryMailer, createResendMailer } from "../lib/server/mail/mailer";
+import { afterEach, describe, expect, it } from "vitest";
+import { createBrevoMailer, createMemoryMailer, createResendMailer, emailSignInAvailable } from "../lib/server/mail/mailer";
 import { passwordChangedEmail, resetEmail, verifyEmail } from "../lib/server/mail/templates";
 
 const msg = { to: "a@example.com", subject: "S", text: "t", html: "<p>t</p>" };
@@ -53,6 +53,57 @@ describe("Brevo mailer (no network: fetch is replaced)", () => {
     const down = await mk((async () => { throw new Error("connect ECONNREFUSED xkeysib-secret"); }) as never).send(msg);
     expect(down).toEqual({ ok: false, reason: "unavailable" });
     expect(JSON.stringify(down)).not.toContain("xkeysib-secret");
+  });
+});
+
+describe("emailSignInAvailable", () => {
+  const ENV_KEYS = ["NODE_ENV", "BREVO_API_KEY", "EMAIL_FROM", "RESEND_API_KEY", "SCHOLARA_MAIL_FROM"] as const;
+  const saved: Record<string, string | undefined> = {};
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
+  afterEach(() => {
+    for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  });
+
+  it("is always available outside production, provider or not", () => {
+    process.env.NODE_ENV = "development";
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_FROM;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SCHOLARA_MAIL_FROM;
+    expect(emailSignInAvailable()).toBe(true);
+  });
+
+  it("is hidden in production with no real provider configured", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_FROM;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SCHOLARA_MAIL_FROM;
+    expect(emailSignInAvailable()).toBe(false);
+  });
+
+  it("is available in production once Brevo or Resend is fully configured", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BREVO_API_KEY = "xkeysib-x";
+    process.env.EMAIL_FROM = "noreply@example.com";
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SCHOLARA_MAIL_FROM;
+    expect(emailSignInAvailable()).toBe(true);
+
+    delete process.env.BREVO_API_KEY;
+    delete process.env.EMAIL_FROM;
+    process.env.RESEND_API_KEY = "re_x";
+    process.env.SCHOLARA_MAIL_FROM = "noreply@example.com";
+    expect(emailSignInAvailable()).toBe(true);
+  });
+
+  it("stays hidden in production when a provider key is set without its matching from-address", () => {
+    process.env.NODE_ENV = "production";
+    process.env.BREVO_API_KEY = "xkeysib-x";
+    delete process.env.EMAIL_FROM;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SCHOLARA_MAIL_FROM;
+    expect(emailSignInAvailable()).toBe(false);
   });
 });
 

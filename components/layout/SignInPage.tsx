@@ -9,6 +9,13 @@ function warnIfGoogleHidden(google: boolean) {
   }
 }
 
+/** Dev-only: no real mail provider configured is a one-line env fix, not a bug — but it should never fail silently either. */
+function warnIfEmailHidden(email: boolean) {
+  if (!email && process.env.NODE_ENV !== "production") {
+    console.warn("[sign-in] Email sign-in is hidden: no real mail provider is configured.");
+  }
+}
+
 /**
  * The required sign-in gate's only door (M-gate). A full page, not a dialog: there is no way to dismiss it, and closing the
  * tab is the only exit. The proxy sends every signed-out visitor here, with `next` set to the page they actually asked for.
@@ -33,7 +40,7 @@ function useCountdown(from: number) {
   };
 }
 
-export default function SignInPage({ next, google }: { next: string; google: boolean }) {
+export default function SignInPage({ next, google, email: emailAvailable }: { next: string; google: boolean; email: boolean }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -46,6 +53,9 @@ export default function SignInPage({ next, google }: { next: string; google: boo
   useEffect(() => {
     warnIfGoogleHidden(google);
   }, [google]);
+  useEffect(() => {
+    warnIfEmailHidden(emailAvailable);
+  }, [emailAvailable]);
   useEffect(() => {
     if (step === "code") codeRef.current?.focus();
   }, [step]);
@@ -91,14 +101,7 @@ export default function SignInPage({ next, google }: { next: string; google: boo
         </div>
 
         {step === "email" && (
-          <form
-            className="mt-6 space-y-3"
-            aria-label="Sign in"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendCode();
-            }}
-          >
+          <div className="mt-6 space-y-3">
             {google && (
               <>
                 <a
@@ -114,20 +117,35 @@ export default function SignInPage({ next, google }: { next: string; google: boo
                   </svg>
                   Continue with Google
                 </a>
-                <div className="flex items-center gap-2 text-[11px] text-muted" aria-hidden>
-                  <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
-                </div>
+                {emailAvailable && (
+                  <div className="flex items-center gap-2 text-[11px] text-muted" aria-hidden>
+                    <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
+                  </div>
+                )}
               </>
             )}
-            <label className="block text-[11px] text-muted">
-              Email
-              <input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} data-signin-email className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
-            </label>
-            {error && <p role="alert" data-signin-error className="text-[12px] text-red-300">{error}</p>}
-            <button type="submit" disabled={busy === "send"} data-signin-send className="w-full rounded-md bg-accent-strong px-3 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
-              {busy === "send" ? "Sending…" : "Send code"}
-            </button>
-          </form>
+            {emailAvailable ? (
+              <form
+                className="space-y-3"
+                aria-label="Sign in with email"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendCode();
+                }}
+              >
+                <label className="block text-[11px] text-muted">
+                  Email
+                  <input type="email" required autoFocus={!google} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} data-signin-email className="mt-1 w-full rounded-md border border-line bg-bg px-2 py-1.5 text-[12px] text-fg outline-none focus:border-accent/60" />
+                </label>
+                {error && <p role="alert" data-signin-error className="text-[12px] text-red-300">{error}</p>}
+                <button type="submit" disabled={busy === "send"} data-signin-send className="w-full rounded-md bg-accent-strong px-3 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted">
+                  {busy === "send" ? "Sending…" : "Send code"}
+                </button>
+              </form>
+            ) : !google ? (
+              <p className="text-center text-[12px] text-muted">Sign-in is temporarily unavailable. Please try again shortly.</p>
+            ) : null}
+          </div>
         )}
 
         {step === "code" && (

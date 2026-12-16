@@ -114,6 +114,21 @@ export function getMailer(): Mailer {
 export const setMailer = (m: Mailer | undefined): void => { current = m; };
 export const mailConfigured = (): boolean => getMailer().kind !== "disabled";
 
+/**
+ * Whether the email/OTP sign-in path should be offered at all. In production this requires a real provider (Brevo or
+ * Resend); the console/file fallback only exists for local testing, so it never counts here even though
+ * `mailConfigured()` says yes for it. Outside production the path stays available either way, since the console
+ * fallback keeps it testable without a key.
+ */
+export function emailSignInAvailable(): boolean {
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  const brevoFrom = process.env.EMAIL_FROM?.trim();
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendFrom = process.env.SCHOLARA_MAIL_FROM?.trim();
+  const realProvider = Boolean((brevoKey && brevoFrom) || (resendKey && resendFrom));
+  return realProvider || process.env.NODE_ENV !== "production";
+}
+
 /** Public base URL used in links inside emails. */
 export function appUrl(): string {
   return (process.env.SCHOLARA_APP_URL?.trim() || "http://localhost:3000").replace(/\/+$/, "");

@@ -3,7 +3,7 @@ import { EMAIL, signInWithEmailCode } from "../auth/accounts";
 import { issueOtp, otpConfigured, secondsSinceLastSend, verifyOtp, type VerifyOtpResult } from "../auth/otp";
 import { databaseConfigured, getAuthPool } from "../db/scope";
 import { checkRequest, clientIp, fail, json, readJson, sessionCookie, guard } from "../http";
-import { mailConfigured } from "../mail/mailer";
+import { emailSignInAvailable, mailConfigured } from "../mail/mailer";
 import { sendMail } from "../mail/send";
 import { otpEmail } from "../mail/templates";
 import { hit } from "../rate-limit";
@@ -42,6 +42,7 @@ async function handleOtpSendImpl(request: Request): Promise<Response> {
   if (denied) return denied;
   if (!databaseConfigured()) return noBackend();
   if (!otpConfigured()) return fail(503, "otp_not_configured", "Email sign-in codes are not set up on this server.");
+  if (!emailSignInAvailable()) return fail(503, "email_signin_unavailable", "Email sign-in is not available right now. Please use Google.");
   const pool = getAuthPool();
   const body = await readJson(request, 1024);
   if (body instanceof Response) return body;

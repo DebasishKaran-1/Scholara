@@ -7,6 +7,7 @@ import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
 import EditorToolbar from "@/components/editor/EditorToolbar";
 import AccountDialog from "@/components/layout/AccountDialog";
+import GuestClaimPrompt from "@/components/layout/GuestClaimPrompt";
 import { useAccount } from "@/components/layout/useAccount";
 import { useSync } from "@/components/layout/useSync";
 import type { LocalLibrary } from "@/lib/store/cloud";
@@ -1033,6 +1034,10 @@ export default function Workspace() {
           onOpenExisting={openSourceDetail}
           onClose={() => setSourceForm(null)}
         />
+      )}
+
+      {account.me?.backend && account.me.account && (
+        <GuestClaimPrompt account={account.me.account} getLibrary={currentLibrary} prepareRestore={prepareRestore} />
       )}
 
       {accountOpen && (

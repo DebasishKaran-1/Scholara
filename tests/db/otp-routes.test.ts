@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleOtpSend, handleOtpVerify } from "../../lib/server/routes/auth-otp";
 import { closePools } from "../../lib/server/db/scope";
+import { createResendMailer, setMailer } from "../../lib/server/mail/mailer";
 import { createTestDb, dbEnabled, type TestDb } from "./harness";
 
 /** The HTTP layer for email sign-in codes: CSRF, validation, rate limiting, and the session cookie that comes out on success. */
@@ -67,6 +68,17 @@ describe.skipIf(!dbEnabled)("OTP HTTP routes", () => {
     const second = await handleOtpSend(req("/api/auth/otp/send", { method: "POST", body: { email: "cooldown@example.com" } }));
     expect(second.status).toBe(429);
     expect(second.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("a provider failure returns a generic error, the same whether or not the account exists", async () => {
+    setMailer(createResendMailer({ apiKey: "k", from: "x@example.com", fetchFn: (async () => new Response("{}", { status: 500 })) as never }));
+    try {
+      const forNew = await handleOtpSend(req("/api/auth/otp/send", { method: "POST", body: { email: "brand-new@example.com" } }));
+      expect(forNew.status).toBe(502);
+      expect((await forNew.json()).error.code).toBe("email_failed");
+    } finally {
+      setMailer(undefined);
+    }
   });
 
   it("rate limits sends per email beyond the cooldown test, and per IP", async () => {

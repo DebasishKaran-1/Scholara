@@ -13,6 +13,14 @@ import { hit } from "../rate-limit";
 const noBackend = () => fail(503, "backend_not_configured", "No database is configured for this server.");
 const SEND_COOLDOWN_S = 60;
 
+// A send failure happens the same way for any email, whether or not it has an account, so returning it here never
+// reveals account existence - only that the mail provider itself is having trouble right now.
+const SEND_FAIL: Record<string, string> = {
+  limit: "The server has reached its email allowance. Try again later.",
+  rejected: "Could not send the code. Try again in a moment.",
+  unavailable: "The email service is unavailable right now. Try again later.",
+};
+
 const VERIFY_MESSAGE: Record<Exclude<VerifyOtpResult, "ok">, string> = {
   wrong_code: "That code is incorrect.",
   expired: "That code has expired. Request a new one.",
@@ -48,7 +56,11 @@ async function handleOtpSendImpl(request: Request): Promise<Response> {
 
   const code = await issueOtp(pool, email);
   let sent = false;
-  if (mailConfigured()) sent = (await sendMail(pool, otpEmail(email, code))).ok;
+  if (mailConfigured()) {
+    const r = await sendMail(pool, otpEmail(email, code));
+    sent = r.ok;
+    if (!r.ok) return fail(r.reason === "limit" ? 429 : 502, "email_failed", SEND_FAIL[r.reason] ?? SEND_FAIL.unavailable);
+  }
   return json(200, { ok: true, sent });
 }
 

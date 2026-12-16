@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryMailer, createResendMailer } from "../lib/server/mail/mailer";
+import { createBrevoMailer, createMemoryMailer, createResendMailer } from "../lib/server/mail/mailer";
 import { passwordChangedEmail, resetEmail, verifyEmail } from "../lib/server/mail/templates";
 
 const msg = { to: "a@example.com", subject: "S", text: "t", html: "<p>t</p>" };
@@ -30,6 +30,29 @@ describe("Resend mailer (no network: fetch is replaced)", () => {
     const m = createMemoryMailer();
     await m.send(msg);
     expect(m.outbox).toEqual([msg]);
+  });
+});
+
+describe("Brevo mailer (no network: fetch is replaced)", () => {
+  it("posts one JSON request with the key in the api-key header only", async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    const m = createBrevoMailer({ apiKey: "xkeysib-test", from: "noreply@example.com", fetchFn: async (url, init) => { seen = { url: String(url), init: init! }; return new Response("{}", { status: 201 }); } });
+    expect(await m.send(msg)).toEqual({ ok: true });
+    expect(seen!.url).toBe("https://api.brevo.com/v3/smtp/email");
+    expect((seen!.init.headers as Record<string, string>)["api-key"]).toBe("xkeysib-test");
+    const body = JSON.parse(String(seen!.init.body));
+    expect(body).toMatchObject({ sender: { email: "noreply@example.com" }, to: [{ email: "a@example.com" }], subject: "S", textContent: "t", htmlContent: "<p>t</p>" });
+    expect(JSON.stringify(body)).not.toContain("xkeysib-test");
+  });
+  it("maps provider failures to safe reasons that never contain the key", async () => {
+    const mk = (f: typeof fetch) => createBrevoMailer({ apiKey: "xkeysib-secret", from: "x@example.com", fetchFn: f });
+    expect(await mk(reply(400) as never).send(msg)).toEqual({ ok: false, reason: "rejected" });
+    expect(await mk(reply(401) as never).send(msg)).toEqual({ ok: false, reason: "rejected" });
+    expect(await mk(reply(429) as never).send(msg)).toEqual({ ok: false, reason: "unavailable" });
+    expect(await mk(reply(503) as never).send(msg)).toEqual({ ok: false, reason: "unavailable" });
+    const down = await mk((async () => { throw new Error("connect ECONNREFUSED xkeysib-secret"); }) as never).send(msg);
+    expect(down).toEqual({ ok: false, reason: "unavailable" });
+    expect(JSON.stringify(down)).not.toContain("xkeysib-secret");
   });
 });
 

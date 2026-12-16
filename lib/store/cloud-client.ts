@@ -8,7 +8,7 @@ export interface CloudAccount {
   displayName: string;
   emailVerified?: boolean;
 }
-export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean; authMode?: "server" | "client"; google?: boolean };
+export type Me = { backend: false; account: null } | { backend: true; account: CloudAccount | null; mail?: boolean; authMode?: "server" | "client"; google?: boolean; otp?: boolean };
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
 
 async function raw<T>(path: string, init: { method: string; body?: BodyInit; type?: string; as: "json" | "bytes" }): Promise<ApiResult<T>> {
@@ -49,6 +49,8 @@ export const cloud = {
   },
   signUp: async (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signup", { method: "POST", body: { email, ...(await secret(email, password)) } }),
   signIn: async (email: string, password: string) => call<{ account: CloudAccount }>("/api/auth/signin", { method: "POST", body: { email, ...(await secret(email, password)) } }),
+  otpSend: (email: string) => call<{ ok: true; sent: boolean }>("/api/auth/otp/send", { method: "POST", body: { email } }),
+  otpVerify: (email: string, code: string, displayName?: string) => call<{ account: CloudAccount }>("/api/auth/otp/verify", { method: "POST", body: { email, code, displayName } }),
   verifyRequest: () => call<{ ok: true; alreadyVerified?: boolean }>("/api/auth/verify/request", { method: "POST", body: {} }),
   verifyConfirm: (token: string) => call<{ ok: true }>("/api/auth/verify/confirm", { method: "POST", body: { token } }),
   resetRequest: (email: string) => call<{ ok: true }>("/api/auth/reset/request", { method: "POST", body: { email } }),

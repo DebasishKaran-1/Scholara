@@ -16,3 +16,5 @@ export const resetEmail = (to: string, base: string, token: string): MailMessage
   wrap(to, "Reset your Scholara password", ["Someone asked to reset the password for this Scholara account. The link works once and expires in 1 hour. Using it signs you out everywhere."], { href: `${base}/#reset=${token}&email=${encodeURIComponent(to)}`, label: "Choose a new password" });
 export const passwordChangedEmail = (to: string): MailMessage =>
   wrap(to, "Your Scholara password was changed", ["The password for your Scholara account was just changed and all sessions were signed out.", "If this was not you, reset your password again and check your email account."]);
+export const otpEmail = (to: string, code: string): MailMessage =>
+  wrap(to, `${code} is your Scholara sign-in code`, [`Your Scholara sign-in code is ${code}. It is valid for 10 minutes.`]);

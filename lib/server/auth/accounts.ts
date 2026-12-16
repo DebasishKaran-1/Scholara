@@ -24,7 +24,7 @@ export interface Account {
 export type AuthError = "invalid_email" | "weak_password" | "email_taken" | "bad_credentials" | "locked";
 export type AuthResult = { ok: true; account: Account; token: string; expiresAt: number } | { ok: false; error: AuthError };
 
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 const normEmail = (e: string) => e.trim().toLowerCase();
 
@@ -143,6 +143,36 @@ export async function signInWithGoogle(pool: Pool, sub: string, emailRaw: string
   await audit(pool, userId, "google_login");
   const s = await newSession(pool, userId);
   return { account: { id: userId, email: resultEmail, displayName: resultName, emailVerified: true }, ...s };
+}
+
+/**
+ * Finds the account for this (now code-verified) email, or creates a password-less, Google-less account for it — then signs it
+ * in. Mirrors signInWithGoogle: matching on the verified email is what keeps Google and email-code sign-in from ever creating two
+ * accounts for the same person. Always succeeds: the caller already checked the code.
+ */
+export async function signInWithEmailCode(pool: Pool, emailRaw: string, displayName = ""): Promise<{ account: Account; token: string; expiresAt: number }> {
+  const email = normEmail(emailRaw);
+  const byEmail = (await pool.query<{ id: string; display_name: string }>("select id, display_name from users where lower(email) = $1", [email])).rows[0];
+  let userId: string;
+  let resultName: string;
+  if (byEmail) {
+    userId = byEmail.id;
+    resultName = byEmail.display_name;
+    await pool.query("update users set email_verified_at = coalesce(email_verified_at, $2) where id = $1", [userId, Date.now()]);
+  } else {
+    const name = displayName.slice(0, 100) || email.split("@")[0].slice(0, 100);
+    const rows = (await pool.query<{ id: string }>(
+      "insert into users (email, password_hash, display_name, email_verified_at, created_at) values ($1, null, $2, $3, $4) returning id",
+      [email, name, Date.now(), Date.now()],
+    )).rows;
+    userId = rows[0].id;
+    resultName = name;
+    await audit(pool, userId, "otp_signup");
+  }
+  await pool.query("update users set failed_logins = 0, locked_until = null where id = $1", [userId]);
+  await audit(pool, userId, "otp_login");
+  const s = await newSession(pool, userId);
+  return { account: { id: userId, email, displayName: resultName, emailVerified: true }, ...s };
 }
 
 export async function userByEmail(pool: Pool, emailRaw: string): Promise<{ id: string; email: string } | null> {

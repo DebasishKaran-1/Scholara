@@ -60,12 +60,14 @@ describe("emailSignInAvailable", () => {
   const ENV_KEYS = ["NODE_ENV", "BREVO_API_KEY", "EMAIL_FROM", "RESEND_API_KEY", "SCHOLARA_MAIL_FROM"] as const;
   const saved: Record<string, string | undefined> = {};
   for (const k of ENV_KEYS) saved[k] = process.env[k];
+  // @types/node marks NODE_ENV read-only; tests still need to flip it to exercise the production branch.
+  const mutableEnv = process.env as Record<string, string | undefined>;
   afterEach(() => {
-    for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    for (const k of ENV_KEYS) { if (saved[k] === undefined) delete mutableEnv[k]; else mutableEnv[k] = saved[k]; }
   });
 
   it("is always available outside production, provider or not", () => {
-    process.env.NODE_ENV = "development";
+    mutableEnv.NODE_ENV = "development";
     delete process.env.BREVO_API_KEY;
     delete process.env.EMAIL_FROM;
     delete process.env.RESEND_API_KEY;
@@ -74,7 +76,7 @@ describe("emailSignInAvailable", () => {
   });
 
   it("is hidden in production with no real provider configured", () => {
-    process.env.NODE_ENV = "production";
+    mutableEnv.NODE_ENV = "production";
     delete process.env.BREVO_API_KEY;
     delete process.env.EMAIL_FROM;
     delete process.env.RESEND_API_KEY;
@@ -83,7 +85,7 @@ describe("emailSignInAvailable", () => {
   });
 
   it("is available in production once Brevo or Resend is fully configured", () => {
-    process.env.NODE_ENV = "production";
+    mutableEnv.NODE_ENV = "production";
     process.env.BREVO_API_KEY = "xkeysib-x";
     process.env.EMAIL_FROM = "noreply@example.com";
     delete process.env.RESEND_API_KEY;
@@ -98,7 +100,7 @@ describe("emailSignInAvailable", () => {
   });
 
   it("stays hidden in production when a provider key is set without its matching from-address", () => {
-    process.env.NODE_ENV = "production";
+    mutableEnv.NODE_ENV = "production";
     process.env.BREVO_API_KEY = "xkeysib-x";
     delete process.env.EMAIL_FROM;
     delete process.env.RESEND_API_KEY;

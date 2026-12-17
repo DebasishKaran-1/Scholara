@@ -82,20 +82,22 @@ describe.skipIf(!dbEnabled)("OTP HTTP routes", () => {
   });
 
   it("rejects send in production when no real mail provider is configured, leaving verify untouched", async () => {
-    const prevEnv = process.env.NODE_ENV;
-    const prevBrevo = process.env.BREVO_API_KEY;
-    const prevResend = process.env.RESEND_API_KEY;
-    process.env.NODE_ENV = "production";
-    delete process.env.BREVO_API_KEY;
-    delete process.env.RESEND_API_KEY;
+    // @types/node marks NODE_ENV read-only; this test still needs to flip it to exercise the production branch.
+    const mutableEnv = process.env as Record<string, string | undefined>;
+    const prevEnv = mutableEnv.NODE_ENV;
+    const prevBrevo = mutableEnv.BREVO_API_KEY;
+    const prevResend = mutableEnv.RESEND_API_KEY;
+    mutableEnv.NODE_ENV = "production";
+    delete mutableEnv.BREVO_API_KEY;
+    delete mutableEnv.RESEND_API_KEY;
     try {
       const r = await handleOtpSend(req("/api/auth/otp/send", { method: "POST", body: { email: "gated@example.com" } }));
       expect(r.status).toBe(503);
       expect((await r.json()).error.code).toBe("email_signin_unavailable");
     } finally {
-      if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
-      if (prevBrevo === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = prevBrevo;
-      if (prevResend === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = prevResend;
+      if (prevEnv === undefined) delete mutableEnv.NODE_ENV; else mutableEnv.NODE_ENV = prevEnv;
+      if (prevBrevo === undefined) delete mutableEnv.BREVO_API_KEY; else mutableEnv.BREVO_API_KEY = prevBrevo;
+      if (prevResend === undefined) delete mutableEnv.RESEND_API_KEY; else mutableEnv.RESEND_API_KEY = prevResend;
     }
   });
 

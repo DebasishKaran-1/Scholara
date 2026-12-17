@@ -8,10 +8,13 @@ import Image from "next/image";
 
 const SIZES = [16, 32, 64, 128, 256] as const;
 const CONCEPTS = [
+  { id: "concept-4", name: "Graduation cap — original" },
+  { id: "concept-4a", name: "Cap — tightened proportions" },
+  { id: "concept-4b", name: "Cap — tassel draped from apex" },
+  { id: "concept-4c", name: "Cap — bold, no cord" },
   { id: "concept-1", name: "Interlocking arcs (S)" },
   { id: "concept-2", name: "Open book, wide" },
   { id: "concept-3", name: "Three-petal rosette" },
-  { id: "concept-4", name: "Graduation cap" },
   { id: "concept-5", name: "Open book, flat pages" },
   { id: "concept-6", name: "Quill / pen nib" },
 ] as const;

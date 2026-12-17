@@ -1,7 +1,19 @@
 import { reconcileAttachments } from "./attachments";
+import { BLANK_CONTENT, DEFAULT_TITLE } from "./documents";
 import type { DocumentSource, Project, Source } from "./types";
 
 const SEED_TIME = Date.UTC(2026, 0, 1);
+
+/**
+ * A brand-new, signed-in user's local state before anything has synced: one project, one blank document, nothing
+ * else. Deliberately not the demo content below — a real account must never start out looking like it already has
+ * someone else's research in it (see Workspace's own default, which uses this instead of INITIAL_PROJECT).
+ */
+export const EMPTY_PROJECT: Project = {
+  id: "project-1",
+  name: "Untitled project",
+  documents: [{ id: "doc-1", projectId: "project-1", title: DEFAULT_TITLE, content: BLANK_CONTENT, createdAt: SEED_TIME, updatedAt: SEED_TIME }],
+};
 
 export const INITIAL_SOURCES: Source[] = [
   {

@@ -3,6 +3,15 @@ import { useEffect, useState } from "react";
 import { cloud, newBatchId, type CloudAccount } from "@/lib/store/cloud-client";
 import { localCounts, localToWire, mergeCloudIntoLocal, type LocalLibrary } from "@/lib/store/cloud";
 import { hasClaimed, markClaimed } from "@/lib/store/claim-flag";
+import { BLANK_CONTENT } from "@/lib/documents";
+
+/** A brand-new account's untouched default scaffold (one project, one blank document) is not "found work" — only
+ * offer the claim prompt once there is something a user actually typed, or added, to migrate. */
+const isUntouchedScaffold = (l: LocalLibrary) =>
+  l.sources.length === 0 &&
+  l.evidence.length === 0 &&
+  l.projects.length <= 1 &&
+  l.projects.every((p) => p.documents.length <= 1 && p.documents.every((d) => d.content.trim() === BLANK_CONTENT));
 
 /**
  * The one-time "claim your guest work" prompt (M-gate). The sign-in gate means a visitor's local library may predate any
@@ -24,11 +33,12 @@ export default function GuestClaimPrompt({ account, getLibrary, prepareRestore }
 
   useEffect(() => {
     if (hasClaimed(account.id)) return;
-    const c = localCounts(getLibrary());
-    if (c.projects === 0 && c.documents === 0 && c.sources === 0 && c.evidence === 0) {
+    const library = getLibrary();
+    if (isUntouchedScaffold(library)) {
       markClaimed(account.id); // nothing to claim; never ask for this account again
       return;
     }
+    const c = localCounts(library);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time check on mount/account change, not a render-time computation.
     setCounts(c);
     setVisible(true);

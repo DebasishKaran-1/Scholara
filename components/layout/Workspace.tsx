@@ -21,7 +21,7 @@ import SourceFormDialog from "@/components/research/SourceFormDialog";
 import type { SourcesView } from "@/components/research/SourcesPanel";
 import type { UsedIn } from "@/components/research/SourceDetail";
 import { allIds, createDocument, deleteDocument, findDocument, generateId, nextDocumentAfterDelete, renameDocument, BLANK_CONTENT, DEFAULT_TITLE } from "@/lib/documents";
-import { INITIAL_ATTACHMENTS, INITIAL_PROJECT, INITIAL_SOURCES } from "@/lib/mock-data";
+import { EMPTY_PROJECT } from "@/lib/mock-data";
 import { loadState, saveState } from "@/lib/storage";
 import { FilePlus } from "lucide-react";
 import { attachCitedSources, attachSource, detachSource, documentsForSource, removeDocumentAttachments, sourcesForDocument } from "@/lib/attachments";
@@ -62,13 +62,13 @@ const viewportBucket = () => (window.innerWidth < 1024 ? 0 : window.innerWidth <
 export default function Workspace() {
   // Restored once, synchronously: this component only renders in the browser.
   const [stored] = useState(loadState);
-  const [projects, setProjects] = useState<Project[]>(stored?.projects ?? [INITIAL_PROJECT]);
-  const [activeDocId, setActiveDocId] = useState<string | null>(stored ? stored.activeDocId : "literature-review");
-  const [activeProjectId, setActiveProjectId] = useState<string>(stored?.activeProjectId ?? INITIAL_PROJECT.id);
+  const [projects, setProjects] = useState<Project[]>(stored?.projects ?? [EMPTY_PROJECT]);
+  const [activeDocId, setActiveDocId] = useState<string | null>(stored ? stored.activeDocId : EMPTY_PROJECT.documents[0].id);
+  const [activeProjectId, setActiveProjectId] = useState<string>(stored?.activeProjectId ?? EMPTY_PROJECT.id);
   const [creatingIn, setCreatingIn] = useState<string | null>(null);
   const [nav, setNav] = useState<NavItemId>("writing");
-  const [sources, setSources] = useState<Source[]>(stored?.sources ?? INITIAL_SOURCES);
-  const [attachments, setAttachments] = useState<DocumentSource[]>(stored ? stored.attachments : INITIAL_ATTACHMENTS);
+  const [sources, setSources] = useState<Source[]>(stored?.sources ?? []);
+  const [attachments, setAttachments] = useState<DocumentSource[]>(stored ? stored.attachments : []);
   /** Global evidence records and their document links. Stored apart from sources, documents and each other. */
   const [evidence, setEvidence] = useState<Evidence[]>(stored?.evidence ?? []);
   const [evidenceLinks, setEvidenceLinks] = useState<DocumentEvidence[]>(stored?.evidenceLinks ?? []);
@@ -133,7 +133,7 @@ export default function Workspace() {
 
   // Latest HTML for every document. The ref is the source of truth for loading and saving.
   const [htmlByDoc, setHtmlByDoc] = useState<Record<string, string>>(() =>
-    Object.fromEntries((stored?.projects ?? [INITIAL_PROJECT]).flatMap((p) => p.documents.map((d) => [d.id, d.content]))),
+    Object.fromEntries((stored?.projects ?? [EMPTY_PROJECT]).flatMap((p) => p.documents.map((d) => [d.id, d.content]))),
   );
   const htmlRef = useRef(htmlByDoc);
   const loadedDoc = useRef<string | null>(null);

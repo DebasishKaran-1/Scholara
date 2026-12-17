@@ -231,7 +231,7 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
           <h2 className="text-base font-semibold">Account and backup</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-md px-2 py-0.5 text-muted hover:bg-elevated hover:text-fg">×</button>
         </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-muted">Your library is stored on this device. Nothing is uploaded unless you press a button here, and your local library is never deleted by this window.</p>
+        <p className="mt-1 text-[12px] leading-relaxed text-muted">Your library lives on this device. Nothing leaves it unless you press a button below.</p>
 
         <section className="mt-3 rounded-lg border border-line p-3" aria-label="This device">
           <h3 className="text-xs font-medium text-fg">This device</h3>
@@ -292,31 +292,39 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
         )}
 
         {account && (
-          <section className="mt-3 space-y-2 rounded-lg border border-line p-3" aria-label="Your account">
-            <h3 className="text-xs font-medium text-fg">Signed in as <span data-account-email-shown>{account.email}</span></h3>
-            {me?.backend && me.mail && (
-              <p data-email-state className="text-[11px] text-muted">
-                {account.emailVerified ? "Email address confirmed." : <>Email address not confirmed. <button type="button" data-send-verify onClick={async () => { const v = await cloud.verifyRequest(); setError(v.ok ? "" : v.message); setStatus(v.ok ? "Confirmation email sent." : ""); }} className="underline hover:text-fg">Send a confirmation email</button></>}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" data-backup-up disabled={busy} onClick={backUp} className={primary}>Back up this library to my account</button>
-              <button type="button" data-restore-down disabled={busy} onClick={() => setConfirm("restore")} className={btn}>Add my account&apos;s library to this device…</button>
+          <section className="mt-3 space-y-3 rounded-lg border border-line p-3" aria-label="Your account">
+            <div>
+              <h3 className="text-xs font-medium text-fg">Signed in as <span data-account-email-shown>{account.email}</span></h3>
+              {me?.backend && me.mail && (
+                <p data-email-state className="mt-0.5 text-[11px] text-muted">
+                  {account.emailVerified ? "Email address confirmed." : <>Email address not confirmed. <button type="button" data-send-verify onClick={async () => { const v = await cloud.verifyRequest(); setError(v.ok ? "" : v.message); setStatus(v.ok ? "Confirmation email sent." : ""); }} className="underline hover:text-fg">Send a confirmation email</button></>}
+                </p>
+              )}
             </div>
-            <label className="flex items-start gap-2 rounded-md border border-line bg-bg p-2 text-[12px] text-fg">
-              <input type="checkbox" data-sync-toggle checked={sync.enabledFor === account.id} onChange={(e) => (e.target.checked ? sync.enable(account.id) : sync.disable())} className="mt-0.5" />
-              <span>Keep this device in sync with my account
-                <span className="block text-[11px] leading-relaxed text-muted">Changes upload automatically and changes from your other devices arrive here. If the same document is edited in two places, both versions are kept. Works offline and catches up later. Your local library is never deleted.</span>
-                {sync.enabledFor === account.id && <span data-sync-line className="mt-1 block text-[11px] text-muted">{sync.status === "synced" ? `Synced${sync.lastSyncAt ? ` at ${new Date(sync.lastSyncAt).toLocaleTimeString()}` : ""}.` : sync.status === "syncing" ? "Syncing…" : sync.message || sync.status}</span>}
-              </span>
-            </label>
-            <label className="flex items-start gap-2 rounded-md border border-line bg-bg p-2 text-[12px] text-fg">
-              <input type="checkbox" data-persist-toggle checked={persistId === account.id} onChange={(e) => { const id = e.target.checked ? account.id : null; setPersistAccount(id); setPersistId(id); }} className="mt-0.5" />
-              <span>Save my AI conversations to my account
-                <span className="block text-[11px] leading-relaxed text-muted">Off by default, and separate from library sync, because a conversation can contain excerpts of your documents and sources. When on, new messages are saved to your account and the latest conversation of a document comes back after a refresh or on another device. Turning it off stops saving; conversations already saved stay until you delete them or your account.</span>
-              </span>
-            </label>
-            <p className="text-[11px] leading-relaxed text-muted">Backing up first downloads a backup file, then copies your records to your account with their ids unchanged. Repeating it changes nothing. PDF files are not uploaded yet.</p>
+
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-backup-up disabled={busy} onClick={backUp} className={primary} title="Downloads a local copy first, then saves your records (not PDFs yet) to your account. Safe to run again.">Back up to my account</button>
+              <button type="button" data-restore-down disabled={busy} onClick={() => setConfirm("restore")} className={btn}>Add account library here…</button>
+            </div>
+
+            <div className="space-y-2.5 rounded-md border border-line bg-bg p-2.5">
+              <label className="flex items-center justify-between gap-3 text-[12px] text-fg">
+                <span className="flex flex-col gap-0.5">
+                  Sync this device
+                  <span className="text-[11px] font-normal text-muted">Uploads and downloads changes automatically.</span>
+                </span>
+                <input type="checkbox" data-sync-toggle checked={sync.enabledFor === account.id} onChange={(e) => (e.target.checked ? sync.enable(account.id) : sync.disable())} className="h-4 w-4 shrink-0 accent-accent-strong" />
+              </label>
+              {sync.enabledFor === account.id && <p data-sync-line className="text-[11px] text-muted">{sync.status === "synced" ? `Synced${sync.lastSyncAt ? ` at ${new Date(sync.lastSyncAt).toLocaleTimeString()}` : ""}.` : sync.status === "syncing" ? "Syncing…" : sync.message || sync.status}</p>}
+              <label className="flex items-center justify-between gap-3 border-t border-line pt-2.5 text-[12px] text-fg">
+                <span className="flex flex-col gap-0.5">
+                  Save AI conversations
+                  <span className="text-[11px] font-normal text-muted">Off by default, since chats can include document excerpts.</span>
+                </span>
+                <input type="checkbox" data-persist-toggle checked={persistId === account.id} onChange={(e) => { const id = e.target.checked ? account.id : null; setPersistAccount(id); setPersistId(id); }} className="h-4 w-4 shrink-0 accent-accent-strong" />
+              </label>
+            </div>
+
             {report && (
               <div data-backup-report role="status" className="rounded-md border border-line bg-bg p-2 text-[11px] leading-relaxed text-muted">
                 {report.undone ? (
@@ -332,11 +340,12 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
                 )}
               </div>
             )}
-            <div className="flex flex-wrap gap-3 text-[12px]">
-              <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Download my account data</a>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2.5 text-[12px]">
+              <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Export data</a>
               <button type="button" onClick={signOutHere} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
               <button type="button" onClick={signOutEverywhere} className="text-muted underline hover:text-fg">Sign out everywhere</button>
-              <button type="button" onClick={() => setConfirm("delete")} className="text-red-300 underline hover:text-red-200">Delete my account…</button>
+              <button type="button" onClick={() => setConfirm("delete")} className="ml-auto text-red-300/80 underline hover:text-red-200">Delete account…</button>
             </div>
           </section>
         )}

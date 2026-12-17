@@ -221,7 +221,6 @@ export default function Sidebar({
             <dl className="mt-2 space-y-1.5 text-muted">
               <div className="flex justify-between"><dt>Appearance</dt><dd className="text-fg">Dark (fixed)</dd></div>
               <div className="flex justify-between"><dt>Autosave</dt><dd className="text-fg">On</dd></div>
-              <div className="flex justify-between"><dt>Account</dt><dd className="text-fg">Local by default</dd></div>
             </dl>
             <button type="button" data-open-account onClick={() => { setSettingsOpen(false); onOpenAccount(); }} className="mt-2 w-full rounded-md border border-line px-2 py-1.5 text-left font-medium text-fg hover:border-accent/50">Account and backup…</button>
           </div>

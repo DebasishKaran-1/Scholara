@@ -210,9 +210,16 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
     setConfirm(null);
     setDeletePassword("");
     setReport(null);
-    await refresh();
-    setStatus("The account and everything stored in it were deleted. Your local library is unchanged.");
+    goToSignIn(); // the account (and its session) is gone
   };
+
+  // A full navigation, deliberately, on both: a soft client transition could leave the gate's one-time session check unrun.
+  const goToSignIn = () => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = "/sign-in";
+  };
+  const signOutHere = async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOut(); goToSignIn(); };
+  const signOutEverywhere = async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOutAll(); goToSignIn(); };
 
   const btn = "rounded-md border border-line px-3 py-1.5 text-[12px] font-medium text-fg hover:border-accent/50 disabled:opacity-50";
   const primary = "rounded-md bg-accent-strong px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent-strong/90 disabled:bg-elevated disabled:text-muted";
@@ -327,8 +334,8 @@ export default function AccountDialog({ onClose, getLibrary, prepareRestore, syn
             )}
             <div className="flex flex-wrap gap-3 text-[12px]">
               <a href="/api/account/export" data-export-link className="text-muted underline hover:text-fg">Download my account data</a>
-              <button type="button" onClick={async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOut(); await refresh(); setReport(null); }} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
-              <button type="button" onClick={async () => { sync.disable(); setPersistAccount(null); setPersistId(null); await cloud.signOutAll(); await refresh(); }} className="text-muted underline hover:text-fg">Sign out everywhere</button>
+              <button type="button" onClick={signOutHere} data-sign-out className="text-muted underline hover:text-fg">Sign out</button>
+              <button type="button" onClick={signOutEverywhere} className="text-muted underline hover:text-fg">Sign out everywhere</button>
               <button type="button" onClick={() => setConfirm("delete")} className="text-red-300 underline hover:text-red-200">Delete my account…</button>
             </div>
           </section>

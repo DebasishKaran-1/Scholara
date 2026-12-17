@@ -58,6 +58,17 @@ export const clearedCookie = (request: Request): string => `${SESSION_COOKIE}=; 
 
 export const clientIp = (request: Request): string => (request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local").slice(0, 64);
 
+/**
+ * A `next`/return-to path that is safe to redirect to after sign-in: internal, not protocol-relative, and not the sign-in
+ * flow itself (which would loop). Used by both the sign-in gate and the Google OAuth redirect. Anything else falls back to `/`.
+ */
+export function safeNextPath(raw: string | null | undefined): string {
+  if (!raw || raw.length > 2048) return "/";
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
+  if (raw.startsWith("/sign-in") || raw.startsWith("/api/auth")) return "/";
+  return raw;
+}
+
 /** The signed-in account for this request, or the Response to return (503 when no database is configured, 401 without a valid session). */
 export async function requireAccount(request: Request): Promise<{ account: Account; token: string } | Response> {
   if (!databaseConfigured()) return fail(503, "backend_not_configured", "No database is configured for this server.");

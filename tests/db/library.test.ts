@@ -163,8 +163,9 @@ describe.skipIf(!dbEnabled)("migrations", () => {
       const hasColumn = async (t: string, c: string) => (await db.ownerPool.query("select 1 from information_schema.columns where table_name = $1 and column_name = $2", [t, c])).rows.length > 0;
       const last = await rollback(db.ownerUrl, MIGRATIONS);
       expect(last).toBe(v.rows.at(-1).version);
-      // the last migration (Google sign-in) rolls back on its own, leaving the ones before it untouched
-      expect(await hasColumn("users", "google_sub")).toBe(false);
+      // the last migration (email sign-in codes) rolls back on its own, leaving the ones before it untouched
+      expect(await regclass("otp_codes")).toBeNull();
+      expect(await hasColumn("users", "google_sub")).toBe(true);
       expect(await regclass("email_tokens")).not.toBeNull();
       expect(await regclass("rate_limits")).not.toBeNull();
       expect(await regclass("projects")).not.toBeNull();

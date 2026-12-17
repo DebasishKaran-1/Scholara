@@ -16,10 +16,12 @@ const cap = (name: string, fallback: number) => Math.max(0, Math.floor(Number(pr
 export async function sendMail(pool: Pool, m: MailMessage): Promise<MailResult> {
   const mailer = getMailer();
   if (mailer.kind === "disabled") return { ok: false, reason: "not_configured" };
-  if (mailer.kind === "resend") {
+  if (mailer.kind === "resend" || mailer.kind === "brevo") {
     const day = await hit(pool, "mail:day", 24 * 3600_000, cap("SCHOLARA_MAIL_DAILY_MAX", 90));
     const month = await hit(pool, "mail:month", 30 * 24 * 3600_000, cap("SCHOLARA_MAIL_MONTHLY_MAX", 2900));
     if (!day.allowed || !month.allowed) return { ok: false, reason: "limit" };
   }
-  return mailer.send(m);
+  const result = await mailer.send(m);
+  if (!result.ok) console.error(`[mail] send failed: provider=${mailer.kind} reason=${result.reason}`);
+  return result;
 }

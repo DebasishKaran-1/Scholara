@@ -8,6 +8,13 @@ const sourceSerif = Source_Serif_4({ variable: "--font-source-serif", subsets: [
 export const metadata: Metadata = {
   title: "Scholara — Academic research workspace",
   description: "An AI-assisted research and writing environment.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = { colorScheme: "dark", themeColor: "#202124" };

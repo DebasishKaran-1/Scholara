@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import ScholaraMark from "@/components/brand/ScholaraMark";
 import { cloud } from "@/lib/store/cloud-client";
 
 /** Dev-only: GOOGLE_CLIENT_ID/SECRET not being set is a one-line env fix, not a bug — but it should never fail silently. */
@@ -95,7 +96,7 @@ export default function SignInPage({ next, google, email: emailAvailable }: { ne
     <main className="flex min-h-dvh items-center justify-center bg-bg p-4">
       <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-7 text-sm shadow-2xl">
         <div className="flex flex-col items-center gap-2 text-center">
-          <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-strong text-[18px] font-semibold text-accent-ink">S</span>
+          <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-strong text-accent-ink"><ScholaraMark size={24} /></span>
           <span className="text-lg font-semibold text-fg">Scholara</span>
           <p className="text-[12px] leading-relaxed text-muted">Sign in to open your research workspace.</p>
         </div>

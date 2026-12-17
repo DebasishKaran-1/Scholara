@@ -255,3 +255,10 @@ export const GhostAutocomplete = Extension.create<unknown, { enabled: boolean }>
     ];
   },
 });
+
+// Stepping bounds for the toolbar's text-size +/- buttons. Base matches .scholara-prose's own font-size (1.0625rem),
+// so the first click away from the stylesheet default feels continuous rather than jumping to an unrelated value.
+export const FONT_SIZE_BASE = 17;
+export const FONT_SIZE_STEP = 2;
+export const FONT_SIZE_MIN = 12;
+export const FONT_SIZE_MAX = 48;

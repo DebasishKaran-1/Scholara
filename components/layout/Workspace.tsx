@@ -2,6 +2,7 @@
 import { useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import EditorHeader from "@/components/editor/EditorHeader";
@@ -291,6 +292,8 @@ export default function Workspace() {
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: "Start writing…" }),
+      TextStyle,
+      FontSize,
       // Citations read the library through the ref, so they are always rendered from current metadata.
       Citation.configure({ lookup: (id) => latest.current.sourceMap.get(id), onActivate: (el) => activateCitation.current(el) }),
       AiAssisted,

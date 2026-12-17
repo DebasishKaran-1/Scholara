@@ -1,9 +1,10 @@
 "use client";
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
-import { Bold, Italic, Link2, List, ListOrdered, Loader2, Mic, Quote, Redo2, Square, Underline, Undo2, BookMarked, ChevronDown, X } from "lucide-react";
+import { Bold, Italic, Link2, List, ListOrdered, Loader2, Mic, Minus, Plus, Quote, Redo2, Square, Underline, Undo2, BookMarked, ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CitationPicker from "@/components/editor/CitationPicker";
+import { FONT_SIZE_BASE, FONT_SIZE_MAX, FONT_SIZE_MIN, FONT_SIZE_STEP } from "@/components/editor/extensions";
 import { insertCitation } from "@/components/editor/insert-citation";
 import { insertTranscript } from "@/components/editor/insert-transcript";
 import { useVoiceInput } from "@/components/research/useVoiceInput";
@@ -70,6 +71,7 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
       quote: e?.isActive("blockquote") ?? false,
       link: e?.isActive("link") ?? false,
       level: e?.isActive("heading", { level: 1 }) ? "1" : e?.isActive("heading", { level: 2 }) ? "2" : e?.isActive("heading", { level: 3 }) ? "3" : "p",
+      fontSize: Number.parseFloat(e?.getAttributes("textStyle").fontSize ?? "") || FONT_SIZE_BASE,
       canUndo: e?.can().undo() ?? false,
       canRedo: e?.can().redo() ?? false,
     }),
@@ -83,6 +85,12 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
     if (v === "p") chain().setParagraph().run();
     else chain().toggleHeading({ level: Number(v) as 1 | 2 | 3 }).run();
     close();
+  };
+
+  const stepFontSize = (delta: number) => {
+    const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, s.fontSize + delta));
+    if (next === FONT_SIZE_BASE) chain().unsetFontSize().run();
+    else chain().setFontSize(`${next}px`).run();
   };
 
   const applyLink = () => {
@@ -123,6 +131,10 @@ export default function EditorToolbar({ editor, sources, attachedIds }: { editor
           </ul>
         )}
       </div>
+      {divider}
+      <IconButton label="Decrease text size" hint="Decrease text size" disabled={s.fontSize <= FONT_SIZE_MIN} onClick={() => stepFontSize(-FONT_SIZE_STEP)}><Minus size={16} /></IconButton>
+      <span className="w-6 shrink-0 select-none text-center text-[11px] tabular-nums text-muted">{s.fontSize}</span>
+      <IconButton label="Increase text size" hint="Increase text size" disabled={s.fontSize >= FONT_SIZE_MAX} onClick={() => stepFontSize(FONT_SIZE_STEP)}><Plus size={16} /></IconButton>
       {divider}
       <IconButton label="Bold" hint="Bold (⌘B)" active={s.bold} onClick={() => chain().toggleBold().run()}><Bold size={16} /></IconButton>
       <IconButton label="Italic" hint="Italic (⌘I)" active={s.italic} onClick={() => chain().toggleItalic().run()}><Italic size={16} /></IconButton>

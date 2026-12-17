@@ -1,6 +1,7 @@
 "use client";
-import { BookOpen, ChevronRight, FileText, Folder, FolderOpen, Highlighter, Home, Lightbulb, Library, MoreHorizontal, PenLine, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { ChevronRight, FileText, Folder, FolderOpen, Highlighter, Home, Lightbulb, Library, MoreHorizontal, PenLine, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import ScholaraMark from "@/components/brand/ScholaraMark";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import ContextMenu from "@/components/ui/ContextMenu";
 import { DEFAULT_TITLE, MAX_TITLE_LENGTH } from "@/lib/documents";
@@ -89,7 +90,7 @@ export default function Sidebar({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent-soft text-accent"><BookOpen size={16} /></span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent-soft text-accent"><ScholaraMark size={16} /></span>
         <span className="font-serif text-lg font-semibold tracking-tight">Scholara</span>
       </div>
 
